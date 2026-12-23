@@ -245,7 +245,8 @@ were unchanged.
 
 ## Project history
 
-Duarte Dias and [Miguel Rabuge](https://github.com/MikeLrUC) wrote the original
-project. The [original Portuguese report](docs/original-report-pt.pdf)
+[Duarte Dias](https://github.com/TLDart) and
+[Miguel Rabuge](https://github.com/miguelrabuge) wrote the original project.
+The [original Portuguese report](docs/original-report-pt.pdf)
 describes that version. This branch contains a new implementation by OpenAI
 Codex. It keeps the original test inputs and the [MIT license](LICENSE).
