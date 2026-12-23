@@ -93,6 +93,47 @@ Read the [validation notes](docs/testing.md) for coverage, assumptions, and
 two changes to the historical expected results. Run `make clean` to remove
 generated C files and compiler binaries.
 
+## Coverage compared with `main`
+
+The full suite covers **100% of handwritten C branches** on this branch.
+The original 72 cases cover **83.08%** on `main`. The table also shows both
+compilers with the same 72 cases so you can see what the added tests cover.
+
+| Metric | `main` · 72 cases | This branch · 72 cases | This branch · full suite | Full suite vs. `main` |
+| --- | ---: | ---: | ---: | ---: |
+| C branches | 83.08% (756/910) | 59.25% (314/530) | 100% (530/530) | +16.92 pp |
+| C lines | 93.67% (1,702/1,817) | 55.57% (434/781) | 100% (781/781) | +6.33 pp |
+| C functions | 99.12% (113/114) | 57.63% (34/59) | 100% (59/59) | +0.88 pp |
+| Lexer rules | 98.11% (52/53) | 100% (50/50) | 100% (50/50) | +1.89 pp |
+| Parser productions | 98.70% (76/77) | 97.10% (67/69) | 100% (69/69) | +1.30 pp |
+
+The last column shows percentage points (pp). The original cases use
+`-l`, `-t` or `-s` and stop before code generation. This leaves all 184
+branches in [the LLVM backend](src/llvm.c) untested. The full suite adds
+runtime, diagnostic and unit tests. Run `make coverage` to repeat it.
+
+<details>
+<summary>Measurement method and scope</summary>
+
+Measured on macOS with Clang and LLVM 22.1.8 at
+[main 32e4dd3](https://github.com/TLDart/UC-Compiler/tree/32e4dd3ebad43736f5b0e3be063fe7b2539504cf)
+and [codex/uc-compiler c9f2c82](https://github.com/TLDart/UC-Compiler/tree/c9f2c82d534415a17a98167b18872a94c3ac7ca5).
+Both builds used `-O0 -fprofile-instr-generate -fcoverage-mapping`.
+Each shared run used the 49 lexer, 16 parser and 7 semantic inputs from
+`main` once in its corresponding mode. Coverage counts execution even when
+output differs from a saved result. See the [validation notes](docs/testing.md)
+for changes to two expected outputs.
+
+The C metrics count handwritten `.c` files. They exclude generated Flex
+and Bison files, including the original driver embedded in `uccompiler.l`.
+Rule counts use the generated dispatch counters, with a separate end-of-file
+case per lexer state. To compile `main` on this Mac, the temporary generated
+scanner declared `yyleng` as `int` to match the project headers and added
+the missing `int yyparse(void)` prototype. The tracked sources on `main`
+were unchanged.
+
+</details>
+
 ## Project history
 
 Duarte Dias and [Miguel Rabuge](https://github.com/MikeLrUC) wrote the original
