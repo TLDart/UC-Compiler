@@ -93,6 +93,73 @@ Read the [validation notes](docs/testing.md) for coverage, assumptions, and
 two changes to the historical expected results. Run `make clean` to remove
 generated C files and compiler binaries.
 
+## Implementation compared with `main`
+
+The original compiler stops after semantic analysis. This branch adds the
+fourth milestone, LLVM code generation. All **14 runtime programs** produced
+the expected output and exit status under both `lli` and Clang.
+
+### Assignment milestones
+
+The first three rows count **exact output matches**. The original tests
+use the inputs and expected outputs from `main`. The expanded tests use
+those from this branch. Each pair of columns compares the same tests.
+
+| Milestone | `main` code<br>Original tests | New code<br>Original tests | `main` code<br>Expanded tests | New code<br>Expanded tests |
+| --- | ---: | ---: | ---: | ---: |
+| 1. Tokens (`-l`) | 49/49 | 49/49 | 50/50 | 50/50 |
+| 2. Syntax tree (`-t`) | 16/16 | 16/16 | 17/18 | 18/18 |
+| 3. Typed tree and tables (`-s`) | 6/7 | 5/7 | 6/8 | 8/8 |
+| **Front-end total** | **71/72** | **70/72** | **73/76** | **76/76** |
+| 4. LLVM execution | No tests | No tests | No backend | 14/14 |
+
+**Why the result changes with the suite.** Both compilers differed from the
+original `erros.out`. This branch also differed from `feedback1.out`. It
+reports a type conflict when [line 3](tests/fixtures/semantics/redeclarations.uc#L3)
+redeclares an `int` as a `char`. The expanded suite keeps all 72 original
+inputs, [revises those two expected outputs](docs/testing.md#historical-fixtures)
+and adds four cases. In [one new case](tests/fixtures/parser/recover-body.uc),
+`main` reports errors on lines 3 and 8. This branch also finds the invalid
+expression on line 5 after recovering at the closing brace.
+
+### Design and build
+
+| Area | Code on `main` | Code on this branch |
+| --- | --- | --- |
+| Syntax tree | Separate structures for declarations, statements and expressions | One [node type](src/uc.h) with a kind, source location, type and symbol link |
+| Memory | Cleanup routines traverse the tree and free individual objects | [Shared blocks](src/common.c) release tokens, nodes and symbols together, including discarded nodes |
+| Build and tests | Shell scripts rebuild the compiler and compare `-s` output | [Make targets](Makefile) build once per configuration, test each stage and check four standalone archives |
+
+### Front-end time and memory
+
+On [alphabet.uc](examples/alphabet.uc), both compilers took about 1 ms.
+With **10,000 assignments** in one function, this branch took **2.79 ms**
+versus **46.81 ms** on `main`, with **0.91 MiB more** peak resident memory.
+
+| Input | Time on `main` | Time on this branch | Peak memory on `main` | Peak memory on this branch |
+| --- | ---: | ---: | ---: | ---: |
+| Alphabet example | 0.99 ms | 0.98 ms | 1.39 MiB | 1.41 MiB |
+| 1,000 assignments | 1.88 ms | 1.24 ms | 1.88 MiB | 1.88 MiB |
+| 5,000 assignments | 13.04 ms | 1.90 ms | 3.36 MiB | 3.75 MiB |
+| 10,000 assignments | 46.81 ms | 2.79 ms | 5.20 MiB | 6.11 MiB |
+
+The generated programs stress one design choice. On `main`,
+[`insert_f_body_multiple`](https://github.com/TLDart/UC-Compiler/blob/32e4dd3ebad43736f5b0e3be063fe7b2539504cf/functions.c#L233-L238)
+walks the existing statement list for each append. This branch
+[keeps the last child](src/common.c#L60-L72), so adding one statement
+takes constant time. Both compilers also parsed 5,000 nested parentheses
+and produced the expected tree. This was the deepest case tested.
+
+The table shows medians of 20 runs on an Apple M5 Pro, including process
+startup and excluding LLVM generation. In separate [leak checks](docs/testing.md#leak-checks)
+on a valid program and a syntax error case, macOS detected leaks on `main`
+and none on this branch. These results apply only to the inputs tested.
+
+Run `python3 tools/compare.py` to [repeat the comparison](docs/testing.md#compare-the-two-implementations).
+Use `make test` for LLVM execution. See [language limits](docs/testing.md#interpretation-and-limits)
+for UC rules that differ from C99, including conversions from `double` to
+integer types.
+
 ## Coverage compared with `main`
 
 ### Both compilers with this branch’s tests
@@ -116,17 +183,9 @@ The [internal unit tests](tests/unit.c) depend on this branch’s data
 structures. They cover the last four branch outcomes and bring the full
 suite to **530/530**. They are excluded from the comparison above.
 
-**What worked for the same inputs?** Coverage tells us how much code ran.
-Two output checks show what each compiler could do.
-
-- **Front end.** Using this branch’s expected outputs for `-l`, `-t` and
-  `-s`, `main` matched 73 of 76 fixtures. This branch matched all 76.
-  The differences were one parser recovery case and two [revised semantic
-  expectations](docs/testing.md#historical-fixtures).
-- **Code generation.** This branch produced LLVM IR for all 14 runtime
-  programs. Each program gave the expected output and exit status under
-  both `lli` and Clang. The compiler on `main` has no LLVM backend, so it
-  produced no runnable IR for these programs.
+Coverage counts code that ran, even if the output was wrong. The
+[milestone results](#assignment-milestones) check the output separately.
+Neither measure predicts a score on the original MOOSHAK service.
 
 ### Original 72 tests and full suite
 

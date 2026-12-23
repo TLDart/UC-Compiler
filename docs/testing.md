@@ -87,6 +87,56 @@ The two revised outputs reflect these rules.
    Line 293 and [redeclarations.uc](../tests/fixtures/semantics/redeclarations.uc) line 3 redeclare global integers as characters.
    Those declarations conflict under the C99 compatibility rules.
 
+## Compare the two implementations
+
+Run `python3 tools/compare.py` from the repository root on macOS or Linux.
+The [script](../tools/compare.py) needs Git, tar, Make, Flex, Bison and Clang.
+It extracts the original commit `32e4dd3` and the current commit (`HEAD`)
+into temporary directories. Local edits stay out of both builds. A shallow
+clone must contain the original commit.
+
+The [README results](../README.md#implementation-compared-with-main) used
+`32e4dd3` and `5859190` on an Apple M5 Pro running macOS 26.6.2. Both
+compilers used Flex 2.6.4, Bison 2.3 and Clang 22.1.8 with `-std=gnu99 -O2`.
+The original generated scanner needed the same two declaration fixes as
+the coverage build. Neither timed binary included coverage or sanitizer code.
+
+1. Compare each compiler's output against both sets of saved results. Run
+   each input once with its stage option. Skip the original orphan output
+   `testefileWIthflag.out`, which has no source file. Run `make test` separately
+   for LLVM execution and the other checks specific to this branch.
+2. Check the full `-t` output for an integer initializer with 1,000 and 5,000
+   pairs of parentheses. This checks parser stack growth. The resulting tree
+   contains a single literal, so this does not measure deep tree traversal.
+3. For timing, use the alphabet example and a function that initializes
+   `int x = 0`, repeats `x = x + 1` and returns `x`. First verify that both
+   compilers print identical tables and annotated trees with `-s`.
+4. Run through semantic analysis with no option on `main` and `-e3` on this
+   branch. Require exit status zero and empty standard output. Alternate
+   which compiler runs first. Discard two warm-up runs per compiler and
+   input, then report medians across 20 runs. Wall time starts at process
+   launch and ends when the child exits. Peak resident memory comes from
+   each child's `wait4` result.
+
+The repeated assignments use a single local variable. Programs with many
+distinct names also pay for linear symbol lookup on this branch. Timing
+depends on the machine and other running processes.
+
+### Leak checks
+
+On macOS, the script also runs `leaks --atExit` separately from timing.
+The tool reported the following counts and total leaked bytes at exit.
+
+| Input | Code on `main` | Code on this branch |
+| --- | ---: | ---: |
+| [Valid program](../examples/alphabet.uc) | 44 leaks, 1,104 bytes | 0 leaks, 0 bytes |
+| [Syntax error recovery](../tests/fixtures/parser/recover-body.uc) | 27 leaks, 640 bytes | 0 leaks, 0 bytes |
+
+These checks cover two executions. macOS restricted the tool's access to
+memory contents. A zero count means the tool detected no leaks on that run.
+Peak memory includes live objects, so a compiler can use more memory during
+analysis and still release it all at exit.
+
 ## Interpretation and limits
 
 - Integer tokens use decimal digits, even with a leading zero. Octal
