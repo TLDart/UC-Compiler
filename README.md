@@ -15,8 +15,25 @@ If you have Clang instead of `lli`, use `clang build/alphabet.ll -o build/alphab
 This branch implements all four milestones in C99. UC supports signed
 `char`, `short`, `int`, and `double`, functions, global and local variables,
 expressions, `if`/`else`, `while`, and `return`. Programs use `getchar` and
-`putchar` for byte input and output. See the [technical report](docs/design.md)
-for the grammar, data structures, and LLVM code generation.
+`putchar` for byte input and output.
+
+## Technical report
+
+Read the illustrated report in [Português (PDF)](output/pdf/uc-compiler-pt.pdf)
+or [English (PDF)](output/pdf/uc-compiler-en.pdf). Each edition follows
+[one short program](examples/short-circuit.uc) from the grammar through the
+annotated syntax tree and symbol tables to LLVM code. It calls `emit` twice.
+Short-circuit evaluation makes it print a single `A`.
+
+```sh
+./uccompiler -s < examples/short-circuit.uc
+./uccompiler < examples/short-circuit.uc > build/short-circuit.ll
+lli build/short-circuit.ll
+```
+
+The [design notes](docs/design.md) cover additional implementation details.
+The [original 2020/21 report](docs/original-report-pt.pdf) remains available
+in Portuguese.
 
 ## Repository layout
 
@@ -27,6 +44,7 @@ for the grammar, data structures, and LLVM code generation.
 | [tests/](tests/) | Test runner, [fixtures by stage](tests/fixtures/) and comparison with Clang |
 | [tools/](tools/) | Run, test and packaging scripts |
 | [docs/](docs/) | Compiler design, testing notes and original project report |
+| [output/pdf/](output/pdf/) | Illustrated report for this implementation in Portuguese and English |
 
 Make puts generated files in `build/` and keeps `./uccompiler` at the root.
 To rebuild and run one example, use `./tools/run.sh examples/alphabet.uc -s`.
