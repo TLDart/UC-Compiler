@@ -95,9 +95,44 @@ generated C files and compiler binaries.
 
 ## Coverage compared with `main`
 
-The 72 tests from `main` cover **83.08%** of the handwritten C branches
-implemented on `main`. The same tests cover **59.25%** of the handwritten
-C branches on `codex/uc-compiler`. The full suite raises that to **100%**.
+### Both compilers with this branch’s tests
+
+With the **same 202 command-line runs**, this branch reached **99.25%**
+of its handwritten C branches. The original compiler reached **87.58%**
+of its own branches. The difference is **11.66 percentage points**.
+
+| Metric | Code on `main` | Code on this branch | Difference |
+| --- | ---: | ---: | ---: |
+| C branches | 87.58% (797/910) | 99.25% (526/530) | +11.66 pp |
+| C lines | 96.81% (1,759/1,817) | 99.36% (776/781) | +2.55 pp |
+| C functions | 99.12% (113/114) | 100% (59/59) | +0.88 pp |
+| Lexer rules | 98.11% (52/53) | 100% (50/50) | +1.89 pp |
+| Parser productions | 98.70% (76/77) | 100% (69/69) | +1.30 pp |
+
+We replayed every compiler invocation from [the test runner](tests/run.py)
+on both versions with the same input, flags and output conditions. We kept
+measuring after output mismatches. Differences use unrounded fractions.
+The [internal unit tests](tests/unit.c) depend on this branch’s data
+structures. They cover the last four branch outcomes and bring the full
+suite to **530/530**. They are excluded from the comparison above.
+
+**What worked for the same inputs?** Coverage tells us how much code ran.
+Two output checks show what each compiler could do.
+
+- **Front end.** Using this branch’s expected outputs for `-l`, `-t` and
+  `-s`, `main` matched 73 of 76 fixtures. This branch matched all 76.
+  The differences were one parser recovery case and two [revised semantic
+  expectations](docs/testing.md#historical-fixtures).
+- **Code generation.** This branch produced LLVM IR for all 14 runtime
+  programs. Each program gave the expected output and exit status under
+  both `lli` and Clang. The compiler on `main` has no LLVM backend, so it
+  produced no runnable IR for these programs.
+
+### Original 72 tests and full suite
+
+The original tests cover 756 of 910 C branches on `main`. Running this
+branch’s command-line tests on that same compiler reaches **41 more
+branch outcomes** (797 of 910).
 
 | Metric | Code on `main`<br>Tests from `main` | Code on this branch<br>Tests from `main` | Code on this branch<br>Full suite | Gain from added tests | Full suite vs. original compiler |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -123,8 +158,8 @@ Measured on macOS with Clang and LLVM 22.1.8 at
 [main 32e4dd3](https://github.com/TLDart/UC-Compiler/tree/32e4dd3ebad43736f5b0e3be063fe7b2539504cf)
 and [codex/uc-compiler c9f2c82](https://github.com/TLDart/UC-Compiler/tree/c9f2c82d534415a17a98167b18872a94c3ac7ca5).
 Both builds used `-O0 -fprofile-instr-generate -fcoverage-mapping`.
-Each shared run used the 49 lexer, 16 parser and 7 semantic inputs from
-`main` once in its corresponding mode. Coverage counts execution even when
+The original 72-case run used the 49 lexer, 16 parser and 7 semantic inputs
+from `main` once in each input’s corresponding mode. Coverage counts execution even when
 output differs from a saved result. See the [validation notes](docs/testing.md)
 for changes to two expected outputs.
 
