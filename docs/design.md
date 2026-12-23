@@ -66,7 +66,9 @@ shifts restore the signed 8-bit or 16-bit value of a `char` or `short`.
 Mixed arithmetic converts integers to `double` with `sitofp`. Hexadecimal
 floating constants preserve the binary value read by the compiler.
 
-Each temporary has a distinct register name. A comparison yields an
+Each operand stores a numeric value and a tag for an integer, floating-point
+bit pattern, register or argument. The emitter prints the value directly
+with the correct LLVM prefix. A comparison yields an
 `i1` that the backend extends to `i32` when used as a UC value. Logical
 operators branch around the right operand when the left operand determines
 the result. A `phi` instruction combines values from the actual exit blocks

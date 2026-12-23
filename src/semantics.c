@@ -23,18 +23,28 @@ const char *symbol_type(Symbol *symbol)
     if (!symbol->function)
         return result;
 
-    size_t size = strlen(result) + 3; /* parentheses and terminator */
-    if (!symbol->arity)
-        size += strlen("void");
-    for (int i = 0; i < symbol->arity; ++i)
-        size += strlen(type_name(symbol->params[i])) + (i != 0);
+    /* Treat an empty parameter list as a single "void" when printing. */
+    const Type empty = T_VOID;
+    const Type *params = symbol->arity ? symbol->params : &empty;
+    int count = symbol->arity ? symbol->arity : 1;
+    size_t length = strlen(result);
+    size_t size = length + 3; /* parentheses and terminator */
+    for (int i = 0; i < count; ++i)
+        size += strlen(type_name(params[i])) + (i != 0);
 
     char *text = allocate(size);
-    size_t used = snprintf(text, size, "%s(%s", result, symbol->arity ? "" : "void");
-    for (int i = 0; i < symbol->arity; ++i)
-        used += snprintf(text + used, size - used, "%s%s",
-                         i ? "," : "", type_name(symbol->params[i]));
-    text[used] = ')'; /* allocate() provides the trailing null byte. */
+    memcpy(text, result, length);
+    text[length++] = '(';
+    for (int i = 0; i < count; ++i) {
+        if (i)
+            text[length++] = ',';
+        const char *name = type_name(params[i]);
+        size_t len = strlen(name);
+        memcpy(text + length, name, len);
+        length += len;
+    }
+    text[length++] = ')';
+    text[length] = '\0';
     return text;
 }
 
@@ -112,8 +122,11 @@ static bool numeric(Type t)
 
 static bool compatible(Type target, Type value)
 {
-    return (integral(value) && numeric(target)) ||
-           (target == value && (target == T_DOUBLE || target == T_VOID));
+    if (integral(value))
+        return numeric(target);
+    if (value == T_DOUBLE)
+        return target == T_DOUBLE;
+    return value == T_VOID && target == T_VOID;
 }
 
 static void require_type(Node *value, Type expected)

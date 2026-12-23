@@ -127,6 +127,20 @@ def execute(name, data, expected, stdin=b"", status=0):
             check(f"clang {name}", run([binary], stdin, status), expected)
 
 
+def wide_call():
+    # Exercise multi-digit argument and register IDs, mixed literal formats
+    # and a long function signature with every separator checked.
+    types = ["char", "short", "int", "double"] * 8
+    params = ", ".join(f"{t} p{i}" for i, t in enumerate(types))
+    args = ", ".join(f"{i}.125" if t == "double" else str(i) for i, t in enumerate(types))
+    source = (f"double pick({params}) {{ return p0 + p13 + p22 + p31; }}\n"
+              f"int main(void) {{ return pick({args}) != 66.125; }}\n").encode()
+    tables = compile_uc(source, "-s").splitlines()
+    signature = f"pick\tdouble({','.join(types)})".encode()
+    check("wide function signature", tables[3], signature)
+    execute("mixed 32-argument call", source, b"")
+
+
 def runtime():
     engines = [tool for tool in ("lli", "clang") if shutil.which(tool)]
     if not engines:
@@ -149,7 +163,8 @@ def runtime():
     execute("long local", b"int main(void){int " + name + b"=42;return " + name + b";}",
             b"", status=42)
     execute("signed octal", br"int main(void){return '\377' != -1;}", b"")
-    print(f"{len(cases) + 2} programs passed with {' and '.join(engines)}")
+    wide_call()
+    print(f"{len(cases) + 3} programs passed with {' and '.join(engines)}")
 
 
 if __name__ == "__main__":

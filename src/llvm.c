@@ -2,14 +2,15 @@
 #include "uc.h"
 
 #include <inttypes.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Operands are numeric constants or generated SSA registers. LLVM limits
- * local name length, so only globals and functions keep their source names. */
-typedef struct { char text[32]; } Operand;
+/* Keep values in numeric form until the instruction is printed. */
+typedef struct {
+    enum { Integer, FloatBits, Register, Argument } kind;
+    uint64_t value;
+} Operand;
 
 static int next_reg, next_block, current_block;
 static Type return_type;
@@ -29,23 +30,46 @@ static const char *zero(Type t)
     return t == T_DOUBLE ? "0.0" : "0";
 }
 
-static Operand reg(void)
+static void print_operand(Operand x)
 {
-    Operand r;
-    snprintf(r.text, sizeof r.text, "%%r%d", next_reg++);
-    return r;
+    if (x.kind == FloatBits) {
+        printf("0x%016" PRIX64, x.value);
+        return;
+    }
+    if (x.kind == Register)
+        fputs("%r", stdout);
+    else if (x.kind == Argument)
+        fputs("%arg", stdout);
+    printf("%" PRIu64, x.value);
 }
 
-static Operand instruction(const char *format, ...)
+static Operand begin_instruction(void)
 {
-    Operand r = reg();
-    printf("  %s = ", r.text);
-    va_list args;
-    va_start(args, format);
-    vprintf(format, args);
-    va_end(args);
+    Operand result = {Register, next_reg++};
+    fputs("  ", stdout);
+    print_operand(result);
+    fputs(" = ", stdout);
+    return result;
+}
+
+static Operand unary_instruction(const char *prefix, Operand x, const char *suffix)
+{
+    Operand result = begin_instruction();
+    fputs(prefix, stdout);
+    print_operand(x);
+    puts(suffix);
+    return result;
+}
+
+static Operand binary_instruction(const char *op, const char *type, Operand a, Operand b)
+{
+    Operand result = begin_instruction();
+    printf("%s %s ", op, type);
+    print_operand(a);
+    fputs(", ", stdout);
+    print_operand(b);
     putchar('\n');
-    return r;
+    return result;
 }
 
 static void label(int block)
@@ -69,7 +93,9 @@ static void jump(int dest)
 
 static void branch(Operand test, int yes, int no)
 {
-    printf("  br i1 %s, label %%b%d, label %%b%d\n", test.text, yes, no);
+    fputs("  br i1 ", stdout);
+    print_operand(test);
+    printf(", label %%b%d, label %%b%d\n", yes, no);
 }
 
 static unsigned character(const char *s)
@@ -86,7 +112,6 @@ static unsigned character(const char *s)
 
 static Operand literal(Node *n)
 {
-    Operand result;
     const char *s = n->token.text;
     if (n->kind == RealLit) {
         /* LLVM's hexadecimal spelling preserves the exact binary64 value,
@@ -94,19 +119,17 @@ static Operand literal(Node *n)
         double number = strtod(s, NULL);
         uint64_t bits;
         memcpy(&bits, &number, sizeof bits);
-        snprintf(result.text, sizeof result.text, "0x%016" PRIX64, bits);
-    } else {
-        uint32_t value = 0;
-        if (n->kind == ChrLit) {
-            /* Character constants have type int after signed byte promotion. */
-            value = (uint32_t)(int8_t)character(s);
-        } else {
-            while (*s)
-                value = value * 10 + (*s++ - '0');
-        }
-        snprintf(result.text, sizeof result.text, "%" PRIu32, value);
+        return (Operand){FloatBits, bits};
     }
-    return result;
+    uint32_t value = 0;
+    if (n->kind == ChrLit) {
+        /* Character constants have type int after signed byte promotion. */
+        value = (uint32_t)(int8_t)character(s);
+    } else {
+        while (*s)
+            value = value * 10 + (*s++ - '0');
+    }
+    return (Operand){Integer, value};
 }
 
 /* Signed char and short use i32 storage and calling convention. Narrow only
@@ -115,11 +138,11 @@ static Operand as_type(Node *n, Type target)
 {
     Operand x = expression(n);
     if (target == T_DOUBLE && n->type != T_DOUBLE)
-        return instruction("sitofp i32 %s to double", x.text);
+        return unary_instruction("sitofp i32 ", x, " to double");
     if (target == T_CHAR || target == T_SHORT) {
-        int shift = target == T_CHAR ? 24 : 16;
-        x = instruction("shl i32 %s, %d", x.text, shift);
-        return instruction("ashr i32 %s, %d", x.text, shift);
+        Operand shift = {Integer, target == T_CHAR ? 24 : 16};
+        x = binary_instruction("shl", "i32", x, shift);
+        return binary_instruction("ashr", "i32", x, shift);
     }
     return x;
 }
@@ -133,9 +156,11 @@ static void address(Symbol *s)
         printf("%%v%d\n", s->slot);
 }
 
-static void store(Symbol *s, const char *value)
+static void store(Symbol *s, Operand value)
 {
-    printf("  store %s %s, ", ir_type(s->type), value);
+    printf("  store %s ", ir_type(s->type));
+    print_operand(value);
+    fputs(", ", stdout);
     address(s);
 }
 
@@ -149,28 +174,29 @@ static Operand call(Node *n)
     for (int i = 0; i < f->arity; i++, arg = arg->next)
         args[i] = as_type(arg, f->params[i]);
 
-    Operand result = {""};
-    printf("  ");
-    if (f->type != T_VOID) {
-        result = reg();
-        printf("%s = ", result.text);
-    }
+    Operand result = {0};
+    if (f->type == T_VOID)
+        fputs("  ", stdout);
+    else
+        result = begin_instruction();
     printf("call %s @%s(", ir_type(f->type), f->name);
-    for (int i = 0; i < f->arity; i++)
-        printf("%s%s %s", i ? ", " : "", ir_type(f->params[i]), args[i].text);
+    for (int i = 0; i < f->arity; i++) {
+        printf("%s%s ", i ? ", " : "", ir_type(f->params[i]));
+        print_operand(args[i]);
+    }
     puts(")");
     return result;
 }
 
 static Operand boolean(Operand bit)
 {
-    return instruction("zext i1 %s to i32", bit.text);
+    return unary_instruction("zext i1 ", bit, " to i32");
 }
 
 static Operand condition(Node *n)
 {
     Operand x = expression(n);
-    return instruction("icmp ne i32 %s, 0", x.text);
+    return binary_instruction("icmp ne", "i32", x, (Operand){Integer, 0});
 }
 
 static Operand logical(Node *n)
@@ -186,8 +212,11 @@ static Operand logical(Node *n)
     jump(end);
     label(end);
     /* Nested logical operators can change the exit block on either side. */
-    return boolean(instruction("phi i1 [ %d, %%b%d ], [ %s, %%b%d ]",
-                               is_or, left_exit, right.text, right_exit));
+    Operand bit = begin_instruction();
+    printf("phi i1 [ %d, %%b%d ], [ ", is_or, left_exit);
+    print_operand(right);
+    printf(", %%b%d ]\n", right_exit);
+    return boolean(bit);
 }
 
 static Operand binary(Node *n)
@@ -209,8 +238,7 @@ static Operand binary(Node *n)
     Operand left = as_type(a, common);
     Operand right = as_type(b, common);
     const char *op = real ? doubles[n->kind] : integers[n->kind];
-    Operand result = instruction("%s %s %s, %s", op, ir_type(common), left.text, right.text);
-    return n->kind >= Eq && n->kind <= Ge ? boolean(result) : result;
+    return binary_instruction(op, ir_type(common), left, right);
 }
 
 static Operand expression(Node *n)
@@ -222,15 +250,15 @@ static Operand expression(Node *n)
     case Id: {
         Symbol *s = n->symbol;
         if (s->function)
-            return (Operand){""}; /* discarded function designator */
-        Operand r = reg();
-        printf("  %s = load %s, ", r.text, ir_type(s->type));
+            return (Operand){0}; /* discarded function designator */
+        Operand r = begin_instruction();
+        printf("load %s, ", ir_type(s->type));
         address(s);
         return r;
     }
     case Store: {
         Operand value = as_type(a->next, a->symbol->type);
-        store(a->symbol, value.text);
+        store(a->symbol, value);
         return value;
     }
     case Comma:
@@ -244,13 +272,15 @@ static Operand expression(Node *n)
         return expression(a);
     case Minus: {
         Operand x = expression(a);
-        return a->type == T_DOUBLE ? instruction("fsub double -0.0, %s", x.text)
-                                   : instruction("sub i32 0, %s", x.text);
+        const char *prefix = a->type == T_DOUBLE ? "fsub double -0.0, " : "sub i32 0, ";
+        return unary_instruction(prefix, x, "");
     }
     case Not: {
         Operand x = expression(a);
-        return boolean(instruction("icmp eq i32 %s, 0", x.text));
+        return boolean(binary_instruction("icmp eq", "i32", x, (Operand){Integer, 0}));
     }
+    case Eq: case Ne: case Lt: case Gt: case Le: case Ge:
+        return boolean(binary(n));
     default:
         return binary(n);
     }
@@ -261,7 +291,7 @@ static void initialize(Node *decl)
     Node *id = nth(decl, 1);
     if (id->next) {
         Operand initial = as_type(id->next, id->symbol->type);
-        store(id->symbol, initial.text);
+        store(id->symbol, initial);
     }
 }
 
@@ -287,7 +317,9 @@ static bool statement(Node *n)
             puts("  ret void");
         } else {
             Operand result = as_type(a, return_type);
-            printf("  ret %s %s\n", ir_type(return_type), result.text);
+            printf("  ret %s ", ir_type(return_type));
+            print_operand(result);
+            putchar('\n');
         }
         return false;
     case If: {
@@ -347,11 +379,8 @@ static void function(Symbol *f)
     Node *param = nth(def, 2)->child;
     for (int i = 0; i < f->arity; i++, param = param->next) {
         Node *id = nth(param, 1);
-        if (id) {
-            char arg[32];
-            snprintf(arg, sizeof arg, "%%arg%d", i);
-            store(id->symbol, arg);
-        }
+        if (id)
+            store(id->symbol, (Operand){Argument, i});
     }
     if (statement(nth(def, 3))) {
         if (f->type == T_VOID)

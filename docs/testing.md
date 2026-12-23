@@ -13,9 +13,9 @@ each run with fresh counters.
 
 | Measure | Verified on macOS with LLVM 22 | Minimum for a passing run |
 | --- | ---: | ---: |
-| Lines in `src/*.c` | 749/749 (100%) | 99% |
-| Functions in `src/*.c` | 57/57 (100%) | 100% |
-| Branches in `src/*.c` | 516/524 (98.47%) | 97% |
+| Lines in `src/*.c` | 781/781 (100%) | 99% |
+| Functions in `src/*.c` | 59/59 (100%) | 100% |
+| Branches in `src/*.c` | 530/530 (100%) | 100% |
 | Lexer rules | 50/50 | All |
 | Parser productions | 69/69 | All |
 
@@ -25,10 +25,12 @@ for tree operations, missing types and allocation failure. Only the unit
 executable substitutes an allocator. This allows deterministic failure
 testing without exhausting system memory.
 
-Six missing branch outcomes on this Mac come from compiler-folded checks
-in `snprintf` macros. Two others come from conditions whose outcomes are
-constrained by the operator kinds and types that reach them. The report
-retains these branches. Counts can vary by platform and compiler version.
+The branch requirement applies to every instrumented outcome in `src/*.c`.
+The compiler emits LLVM operands directly and builds function signatures
+from the lengths of the type names. It dispatches comparisons by operator
+and checks conversions by source type. This avoids unreachable conditions
+and compiler-folded formatting macros. No coverage exclusions are needed
+within these files. Branch counts can vary by platform and compiler version.
 
 Clang maps the Flex and Bison actions to their generated C files.
 [The coverage script](../tools/coverage.py) checks the execution counter
@@ -47,7 +49,7 @@ inputs. The checks below compare behavior against independent expectations.
 | 18 [parser cases](../tests/fixtures/parser/) | Tree shape, precedence, recovery and `-e2` diagnostics |
 | 8 [semantic cases](../tests/fixtures/semantics/) | Tables, annotations, declaration order and `-e3` diagnostics |
 | 630 [type checks](../tests/semantics.py) | All pairs of six operand types for 16 binary operators, plus assignments, unary operators and conditions |
-| 13 [runtime programs](../tests/run.py) | Output bytes and exit codes, including [conversions, returns, recursive entry and argument evaluation](../tests/fixtures/runtime/) |
+| 14 [runtime programs](../tests/run.py) | Output bytes and exit codes for a mixed 32-argument call, [conversions, returns, recursive entry and argument evaluation](../tests/fixtures/runtime/) |
 | [Differential test](../tests/differential.py) | Compare output bytes for 600 deterministic expressions with Clang in C99 mode |
 
 The [driver tests](../tests/fixtures/cli/) check invalid declarations, scope

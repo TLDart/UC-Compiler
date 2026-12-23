@@ -78,7 +78,7 @@ def main():
     files = {Path(f["filename"]).resolve(): f for f in report["files"]}
     sources = [files[p.resolve()]["summary"] for p in Path("src").glob("*.c")]
     failures = []
-    for metric, minimum in (("lines", 99), ("functions", 100), ("branches", 97)):
+    for metric, minimum in (("lines", 99), ("functions", 100), ("branches", 100)):
         total = sum(s[metric]["count"] for s in sources)
         covered = sum(s[metric]["covered"] for s in sources)
         if 100 * covered < minimum * total:
