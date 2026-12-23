@@ -1,12 +1,11 @@
 Line 3, col 33: Invalid use of void type in declaration
-Line 5, col 6: Invalid use of void type in declaration
+Line 5, col 1: Invalid use of void type in declaration
 Line 7, col 13: Unknown symbol as
 Line 7, col 17: Unknown symbol aasd
 Line 7, col 15: Operator - cannot be applied to types undef, undef
 Line 7, col 23: Operator + cannot be applied to types undef, int
 Line 7, col 11: Operator - cannot be applied to types int, undef
-Line 7, col 6: Invalid use of void type in declaration
-Line 7, col 31: Invalid use of void type in declaration
+Line 7, col 1: Invalid use of void type in declaration
 Line 8, col 10: Invalid use of void type in declaration
 Line 15, col 20: Unknown symbol c
 Line 15, col 21: Operator >= cannot be applied to types undef, int
@@ -50,7 +49,7 @@ Line 56, col 10: Unknown symbol i
 Line 56, col 9: Operator + cannot be applied to types undef, undef
 Line 68, col 9: Unknown symbol num
 Line 68, col 13: Operator == cannot be applied to types undef, int
-Line 76, col 8: Wrong number of arguments to function bola (got 2, required 0)
+Line 76, col 8: Symbol bola is not a function
 Line 80, col 12: Wrong number of arguments to function factorial (got 2, required 1)
 Line 83, col 2: Unknown symbol func1
 Line 83, col 2: Wrong number of arguments to function func1 (got 3, required 0)
@@ -82,8 +81,10 @@ Line 123, col 10: Unknown symbol ctoi
 Line 123, col 10: Wrong number of arguments to function ctoi (got 1, required 0)
 Line 126, col 6: Wrong number of arguments to function tail_recursive_fac (got 1, required 2)
 Line 130, col 2: Conflicting types (got void, expected int)
+Line 135, col 5: Symbol a already defined
 Line 139, col 9: Unknown symbol o
 Line 139, col 12: Unknown symbol e
+Line 139, col 10: Operator == cannot be applied to types undef, undef
 Line 141, col 16: Unknown symbol abcd
 Line 141, col 16: Conflicting types (got undef, expected int)
 Line 149, col 6: Wrong number of arguments to function chama (got 1, required 0)
@@ -102,6 +103,9 @@ Line 287, col 12: Symbol d already defined
 Line 288, col 16: Symbol a already defined
 Line 289, col 11: Symbol b already defined
 Line 289, col 13: Symbol a already defined
+Line 293, col 6: Conflicting types (got char, expected int)
+Line 293, col 14: Conflicting types (got char, expected int)
+Line 293, col 26: Conflicting types (got char, expected int)
 Line 302, col 9: Unknown symbol infinite_putchar
 Line 302, col 9: Wrong number of arguments to function infinite_putchar (got 1, required 0)
 Line 303, col 12: Unknown symbol infinite_putchar
@@ -572,7 +576,7 @@ Program
 ......Declaration
 ........Int
 ........Id(i)
-........Call - int
+........Call - undef
 ..........Id(bola) - int
 ..........IntLit(2) - int
 ..........IntLit(3) - int

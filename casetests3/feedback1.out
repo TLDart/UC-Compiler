@@ -1,3 +1,4 @@
+Line 3, col 6: Conflicting types (got char, expected int)
 Line 8, col 9: Symbol a already defined
 Line 9, col 10: Symbol a already defined
 Line 17, col 6: Symbol f2 already defined
