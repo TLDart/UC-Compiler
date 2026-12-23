@@ -1,203 +1,123 @@
 /*
-    Duarte Dias 2018293526
-    Miguel Rabuge 2018293728
+ * UC 2020/21 project by Duarte Dias (2018293526) and Miguel Rabuge (2018293728).
+ * New implementation by OpenAI Codex for the UC-Compiler repository.
+ */
+%option noyywrap noinput nounput never-interactive nodefault
+%x COMMENT
 
-*/
-
-CHAR            char
-ELSE            else
-WHILE           while
-IF              if
-INT             int
-SHORT           short
-DOUBLE          double
-RETURN          return
-VOID            void
-BITWISEAND      "&"
-BITWISEOR       "|"
-BITWISEXOR      "^"
-AND             "&&"
-ASSIGN          "="
-MUL             "*"
-COMMA           ","
-DIV             "/"
-EQ              "=="
-GE              ">="
-GT              ">"
-LBRACE          "{"
-LE              "<="
-LPAR            "("
-LT              "<"
-MINUS           "-"
-MOD             "%"
-NE              "!="
-NOT             "!"
-OR              "||"
-PLUS            "+"
-RBRACE          "}"
-RPAR            ")"
-SEMI            ";"
-ID              [a-zA-Z_][a-zA-Z_0-9]*
-INTLIT          [0-9]+
-CHRLIT          (\\n|\\t|\\\\|\\'|\\\"|\\[0-7][0-7]?[0-7]?|[^\n\'\\])\'
-REALLIT         ([0-9]+"."[0-9]*((e|E)[+-]?[0-9]+)?)|("."[0-9]+((e|E)[+-]?[0-9]+)?)|([0-9]+((e|E)[+-]?[0-9]+))
-RESERVED        "["|"]"|"++"|"--"|"auto"|"break"|"case"|"const"|"continue"|"default"|"do"|"enum"|"extern"|"float"|"for"|"goto"|"inline"|"long"|"register"|"restrict"|"signed"|"sizeof"|"static"|"struct"|"switch"|"typedef"|"union"|"unsigned"|"volatile"|"_Bool"|"_Complex"|"_Imaginary"
-SIMPLECOMMENT   "//".*
-MLCOMMENTS      "/*"
-MLCOMMENTE      "*/"
 %{
-    #include<string.h>
-    #include "y.tab.h"
-    #include "structures.h"
-    #include "print_lib.h"
-    #include "free.h"
-    #include "symbol_table.h"
-    #include "semantics.h"
-    #include "functions.h"
+#include <stdio.h>
+#include <string.h>
 
+/* The first milestone must build from just this lex file. */
+#ifdef LEX_ONLY
+typedef struct { int line, col; } Loc;
+static int show_tokens;
+#define report(at, ...) do { \
+    printf("Line %d, col %d: ", (at).line, (at).col); \
+    printf(__VA_ARGS__); putchar('\n'); \
+} while (0)
+#define deliver(kind) return 1
+#else
+#include "uc.h"
+#include "y.tab.h"
+Token current_token;
+extern bool show_tokens, lex_only;
+#define report diagnostic
+#define deliver(kind) do { \
+    if (!lex_only) { \
+        current_token = (Token){copy_text(yytext, yyleng), start}; \
+        yylval.tok = current_token; \
+    } \
+    return kind; \
+} while (0)
+#endif
 
-    #define STDT_PRINT 0
-    #define NOTED_PRINT 1
+static Loc cursor = {1, 1}, start, comment;
+#define YY_USER_ACTION start = cursor; cursor.col += yyleng;
 
-    extern int syntax_error_counter;
-    
-    int lines = 1;
-    int columns = 1;
-    int verbose = 0;
-    int sintaxTree = 0;
-    int ASTnoted = 0;
-    int comment = 0;
-    int linecomment = 0;
-    int colcomment = 0;
-    int semantic_errors = 0;
-    struct program* myprog;
-    struct scope* scope_head = NULL;
-    typedef enum {meta1, meta2, meta3} meta_flag;
-
-    meta_flag mf;
+#define simple(kind) do { \
+    if (show_tokens) puts(#kind); \
+    deliver(kind); \
+} while (0)
+#define valued(kind) do { \
+    if (show_tokens) printf(#kind "(%s)\n", yytext); \
+    deliver(kind); \
+} while (0)
 %}
 
-%option nounput
-%option noinput
-
-%x COMMENT CHARAC
-
-%%
-
-{CHAR}                                                      {if(verbose) printf("CHAR\n"); columns += yyleng; if(mf) return CHAR;}
-{ELSE}                                                      {if(verbose) printf("ELSE\n"); columns += yyleng; if(mf) return ELSE;}
-{WHILE}                                                     {if(verbose) printf("WHILE\n"); columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return WHILE;}
-{IF}                                                        {if(verbose) printf("IF\n"); columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return IF;}
-{INT}                                                       {if(verbose) printf("INT\n"); columns += yyleng; if(mf) return INT;}
-{SHORT}                                                     {if(verbose) printf("SHORT\n");columns += yyleng; if(mf) return SHORT;}
-{DOUBLE}                                                    {if(verbose) printf("DOUBLE\n");columns += yyleng; if(mf) return DOUBLE;}
-{RETURN}                                                    {if(verbose) printf("RETURN\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng);if(mf) return RETURN;}
-{VOID}                                                      {if(verbose) printf("VOID\n");columns += yyleng; if(mf) return VOID;}
-{BITWISEAND}                                                {if(verbose) printf("BITWISEAND\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return BITWISEAND;}
-{BITWISEOR}                                                 {if(verbose) printf("BITWISEOR\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return BITWISEOR;}
-{BITWISEXOR}                                                {if(verbose) printf("BITWISEXOR\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return BITWISEXOR;}
-{AND}                                                       {if(verbose) printf("AND\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return AND;}
-{ASSIGN}                                                    {if(verbose) printf("ASSIGN\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return ASSIGN;}
-{MUL}                                                       {if(verbose) printf("MUL\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return MUL;}
-{COMMA}                                                     {if(verbose) printf("COMMA\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return COMMA;}
-{DIV}                                                       {if(verbose) printf("DIV\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return DIV;}
-{EQ}                                                        {if(verbose) printf("EQ\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return EQ;}
-{GE}                                                        {if(verbose) printf("GE\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return GE;}
-{GT}                                                        {if(verbose) printf("GT\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return GT;}
-{LBRACE}                                                    {if(verbose) printf("LBRACE\n");columns += yyleng; if(mf) return LBRACE;}
-{LE}                                                        {if(verbose) printf("LE\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return LE;}
-{LPAR}                                                      {if(verbose) printf("LPAR\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return LPAR;}
-{LT}                                                        {if(verbose) printf("LT\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return LT;}
-{MINUS}                                                     {if(verbose) printf("MINUS\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return MINUS;}
-{MOD}                                                       {if(verbose) printf("MOD\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return MOD;}
-{NE}                                                        {if(verbose) printf("NE\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return NE;}
-{NOT}                                                       {if(verbose) printf("NOT\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return NOT;}
-{OR}                                                        {if(verbose) printf("OR\n");columns += yyleng; yylval.opl = getopl(lines,columns - yyleng); if(mf) return OR;}
-{PLUS}                                                      {if(verbose) printf("PLUS\n");columns += yyleng;yylval.opl = getopl(lines,columns - yyleng); if(mf) return PLUS;}
-{RBRACE}                                                    {if(verbose) printf("RBRACE\n");columns += yyleng; if(mf) return RBRACE;}
-{RPAR}                                                      {if(verbose) printf("RPAR\n");columns += yyleng; if(mf) return RPAR;}
-{SEMI}                                                      {if(verbose) printf("SEMI\n");columns += yyleng; if(mf) return SEMI;}
-{RESERVED}                                                  {if(verbose) printf("RESERVED(%s)\n",yytext);columns += yyleng; if(mf) return RESERVED;}
-{ID}                                                        {if(verbose) printf("ID(%s)\n",yytext);columns += yyleng; yylval.info = getInfo(yytext, lines,columns - yyleng);if(mf) return ID;}
-{INTLIT}                                                    {if(verbose) printf("INTLIT(%s)\n",yytext);columns += yyleng; yylval.info = getInfo(yytext, lines,columns - yyleng); if(mf) return INTLIT;}
-\'                                                          {BEGIN(CHARAC);columns++;}
-<CHARAC>{CHRLIT}                                            {if(verbose) printf("CHRLIT('%s)\n",yytext);columns += yyleng;BEGIN(0);yylval.info = getInfo(yytext, lines,columns -1 - yyleng) ; if(mf) return CHRLIT;}
-<CHARAC>((\\)?[^\'\n\\\r]|(\\\\)*(\\')?)*(\\)?(\n|\r|\r\n)  {printf("Line %d, col %d: unterminated char constant\n",lines,columns - 1);++lines;columns = 1; BEGIN(0);}
-<CHARAC>((\\)?[^\'\n\\\r]|(\\\\)*(\\')?)*(\\)?\'            {printf("Line %d, col %d: invalid char constant ('%s)\n",lines,columns - 1, yytext);columns+=yyleng;BEGIN(0);}
-<CHARAC>.                                                   {;}
-<CHARAC><<EOF>>                                             {printf("Line %d, col %d: unterminated char constant\n",lines,columns - 1);++lines;columns = 1; BEGIN(0); return 0;}
-{REALLIT}                                                   {if(verbose) printf("REALLIT(%s)\n",yytext);columns += yyleng;yylval.info = getInfo(yytext, lines,columns - yyleng); if(mf) return REALLIT;}
-{SIMPLECOMMENT}                                             {;}  
-{MLCOMMENTS}                                                {BEGIN(COMMENT);columns += yyleng; comment = 1;linecomment = lines;colcomment = columns - 1;}
-<COMMENT>{MLCOMMENTE}                                       {comment = 0;columns += yyleng; BEGIN 0;}
-<COMMENT>.                                                  {;columns += yyleng;}
-<COMMENT>\n|\r|\r\n	                                        {++lines;columns = 1;}
-[\t ]                                                       {columns += yyleng;}
-\n|\r|\r\n                                                  {++lines; columns = 1;}
-<<EOF>>                                                     {columns+=yyleng;return 0;}
-.                                                           {columns+=yyleng;printf("Line %d, col %d: illegal character (%s)\n", lines, columns-yyleng, yytext);}
+newline     (\r\n|\r|\n)
+reserved    auto|break|case|const|continue|default|do|enum|extern|float|for|goto|inline|long|register|restrict|signed|sizeof|static|struct|switch|typedef|union|unsigned|volatile|_Bool|_Complex|_Imaginary
+exponent    [eE][+-]?[0-9]+
+fraction    ([0-9]+"."[0-9]*|"."[0-9]+)
+escape      \\([nt\\'\"]|[0-7]{1,3})
+plain       [^'\\\r\n]
+unit        ({plain}|\\[^\r\n])
 
 %%
+[ \t]+                    ;
+"//"[^\r\n]*              ;
+"/*"                      { comment = start; BEGIN(COMMENT); }
+<COMMENT>"*/"             { BEGIN(INITIAL); }
+<COMMENT>[^*\r\n]+        ;
+<COMMENT>"*"              ;
+<*>{newline}              { cursor.line++; cursor.col = 1; }
+<COMMENT><<EOF>>          { report(comment, "unterminated comment"); BEGIN(INITIAL); }
+<INITIAL><<EOF>>          {
+#ifndef LEX_ONLY
+                              current_token = (Token){"", cursor};
+#endif
+                              return 0;
+                          }
 
-int main(int argc, char* argv[]) {
-    /* [Se nenhuma flag for passada] : */ 
-    mf = meta3; //isto é supostor ir atualizando para ficar sempre a ultima meta por default
-    for(int i = 1; i < argc; i++){
-        if(strcmp("-l", argv[i]) == 0){
-            verbose = 1;
-            mf = meta1;	// Enunciado diz que se for passada -l faz apenas o lexer	
-        }
-        else if(strcmp("-t", argv[i]) == 0){
-            sintaxTree = 1;	
-            mf = meta2;
-        }
-        else if(strcmp("-e1", argv[i]) == 0){
-            mf = meta1;	
-        }
-        else if(strcmp("-e2", argv[i]) == 0){
-            mf = meta2;
-        }
-        else if(strcmp("-s",argv[i]) == 0){
-            ASTnoted = 1;
-            mf = meta3;
-        }
-    }
-    switch(mf){
-        case meta1:
-            yylex();
-            break;
-        case meta2: case meta3:
-            yyparse();
-            break;
-    }
+"char"                    simple(CHAR);
+"else"                    simple(ELSE);
+"while"                   simple(WHILE);
+"if"                      simple(IF);
+"int"                     simple(INT);
+"short"                   simple(SHORT);
+"double"                  simple(DOUBLE);
+"return"                  simple(RETURN);
+"void"                    simple(VOID);
+{reserved}|"["|"]"|"++"|"--"    valued(RESERVED);
+[a-zA-Z_][a-zA-Z_0-9]*    valued(ID);
 
-    if(mf == meta3 && syntax_error_counter == 0){
-        semantic_errors += check_program(myprog);
-        /* if (semantic_errors > 0) printf("Total semantic_errors: %d\n",semantic_errors); */
-        if (ASTnoted){
-            showTable(scope_head);
-            printf("\n");
-        }
-    }
-    /* AST | AST-noted print */
-    if(sintaxTree && syntax_error_counter == 0){ // AST
-        print_ast(myprog);
-                                               
-    } else if (ASTnoted && syntax_error_counter == 0) { // AST-noted
-        print_ast(myprog);
-    }
+{fraction}{exponent}?|[0-9]+{exponent}    valued(REALLIT);
+[0-9]+                    valued(INTLIT);
+'({plain}|{escape})'      valued(CHRLIT);
+'{unit}*'                 { report(start, "invalid char constant (%s)", yytext); }
+'{unit}*\\?               { report(start, "unterminated char constant"); }
 
-    /* Free */
-    free_program(myprog);
-    
-    if(comment)
-        printf("Line %d, col %d: unterminated comment\n", linecomment, colcomment-1);
-    return 0;
+"&"                       simple(BITWISEAND);
+"|"                       simple(BITWISEOR);
+"^"                       simple(BITWISEXOR);
+"&&"                      simple(AND);
+"="                       simple(ASSIGN);
+"*"                       simple(MUL);
+","                       simple(COMMA);
+"/"                       simple(DIV);
+"=="                      simple(EQ);
+">="                      simple(GE);
+">"                       simple(GT);
+"{"                       simple(LBRACE);
+"<="                      simple(LE);
+"("                       simple(LPAR);
+"<"                       simple(LT);
+"-"                       simple(MINUS);
+"%"                       simple(MOD);
+"!="                      simple(NE);
+"!"                       simple(NOT);
+"||"                      simple(OR);
+"+"                       simple(PLUS);
+"}"                       simple(RBRACE);
+")"                       simple(RPAR);
+";"                       simple(SEMI);
+.                         { report(start, "illegal character (%s)", yytext); }
+%%
+#ifdef LEX_ONLY
+int main(int argc, char **argv) {
+    show_tokens = argc > 1 && strcmp(argv[1], "-l") == 0;
+    while (yylex()) {}
+    return yylex_destroy();
 }
-
-int yywrap() {
-    return 1;
-}
-
-
-
+#endif

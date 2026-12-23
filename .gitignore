@@ -5,3 +5,8 @@ lex.yy.c
 .history
 y.output
 .vscode
+y.tab.c
+y.tab.h
+/dist/
+/build/
+__pycache__/

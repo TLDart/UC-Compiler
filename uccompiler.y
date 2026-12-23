@@ -1,217 +1,201 @@
-/*
-    Duarte Dias 2018293526
-    Miguel Rabuge 2018293728
-
-*/
-
 %{
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "y.tab.h"
-#include "functions.h"
+#include "uc.h"
 
 int yylex(void);
-void yyerror(char* s);
+void yyerror(const char *message);
+extern Token current_token;
 
-extern int lines;
-extern int columns;
-extern char* yytext;
-extern int yyleng;
-extern struct program* myprog;
-int syntax_error_counter = 0;
-%}
-
-%union{
-	struct info* info;
-	struct oplines* opl;
-    int integer;
-    char* string;
-    struct program* prog;
-	struct tpspec* i_tsp;
-    struct function_definition* i_f_def;
-    struct function_declaration* i_f_dec;
-    struct declaration* i_dec;
-    struct parameter_list* i_param_list;
-    struct function_body* i_f_body;
-    struct parameter_declaration* i_param_dec;
-    struct statement* i_stt;
-    struct expression* i_expr;
-    struct declarator* i_decl;
-    struct call* i_call;
+static Node *binary(Kind kind, Token op, Node *left, Node *right)
+{
+    Node *result = node(kind, op);
+    append(result, left);
+    return append(result, right);
 }
 
-%type<prog> FunctionsAndDeclarations kleenClosureFDefFDecDec
-%type<i_f_def> FunctionDefinition
-%type<i_f_dec> FunctionDeclaration
-%type<i_dec> Declaration kleenClosureCommaDeclarator
-%type<i_f_body> FunctionBody DeclarationsAndStatements DeclarationsOrStatements
-%type<i_param_list> ParameterList kleenClosureCommaParameterDeclaration
-%type<i_param_dec> ParameterDeclaration
-%type<i_stt> ErrorOrStat
-%type<i_stt> Statement kleenClosureStatement
-%type<i_expr> Expression 
-%type<i_decl> Declarator
-%type<i_call> kleenClosureCommaExpr
-%type<i_tsp> TypeSpec
+static Node *variable(Node *type, Token name, Node *initializer)
+{
+    Node *decl = binary(Declaration, name, type, node(Id, name));
+    return append(decl, initializer);
+}
 
+/* Empty statements disappear from lists, but required children keep their slot. */
+static Node *required(Node *statement, Token keyword)
+{
+    return statement ? statement : node(Null, keyword);
+}
 
-/* Tokens */
+static Node *conditional(Token keyword, Node *test, Node *yes, Node *no)
+{
+    Node *result = binary(If, keyword, test, required(yes, keyword));
+    return append(result, required(no, keyword));
+}
+%}
 
-// Tokens which yylval (Value) is NOT necessary
-%token  CHAR ELSE INT SHORT DOUBLE VOID
-        LBRACE LPAR   
-        RBRACE RPAR SEMI RESERVED SIMPLECOMMENT MLCOMMENTS MLCOMMENTE THEN
+%union {
+    Token tok;
+    Node *tree;
+    struct { Node *first, *last; } list;
+}
 
-// Tokens which yylval (Value) is necessary    
-%token <info>     CHRLIT ID REALLIT INTLIT
-%token <opl> OR AND EQ NE LT GT GE PLUS MINUS MUL DIV MOD ASSIGN COMMA BITWISEAND BITWISEOR BITWISEXOR LE NOT RETURN IF WHILE
+%token <tok> ID INTLIT CHRLIT REALLIT RESERVED
+%token <tok> CHAR ELSE WHILE IF INT SHORT DOUBLE RETURN VOID
+%token <tok> BITWISEAND BITWISEOR BITWISEXOR AND ASSIGN MUL COMMA DIV EQ GE GT
+%token <tok> LBRACE LE LPAR LT MINUS MOD NE NOT OR PLUS RBRACE RPAR SEMI
 
-/* Associativity and Priority of Operators */
+%nonassoc IF
+%nonassoc ELSE
+%right ASSIGN
+%left OR
+%left AND
+%left BITWISEOR
+%left BITWISEXOR
+%left BITWISEAND
+%left EQ NE
+%left LT GT LE GE
+%left PLUS MINUS
+%left MUL DIV MOD
+%nonassoc NOT
 
-    // Based on this ref: https://www.tutorialspoint.com/cprogramming/c_operators_precedence.htm
-
-//----------------- Lesser Priority
-%right THEN ELSE
-%left COMMA         // ,
-%right ASSIGN       // =
-%left OR            // ||
-%left AND           // &&       
-%left BITWISEOR     // |
-%left BITWISEXOR    // ^
-%left BITWISEAND    // &
-%left EQ NE         // ==   !=
-%left GE GT LE LT   // >=   >   <=  <
-%left MINUS PLUS    // -    +
-%left MUL DIV MOD   // *    /   %
-%right NOT          // !1
-
-%left OP1 error_aux // Auxiliary
-//----------------- Higher Priority
-
-%%
-// test: ID ASSIGN INTLIT {printf("sucess\n");}
-
-FunctionsAndDeclarations:       FunctionDefinition kleenClosureFDefFDecDec          {if(syntax_error_counter == 0){$$=myprog=insert_program_func_def($1,$2);}}
-        |                       FunctionDeclaration kleenClosureFDefFDecDec         {if(syntax_error_counter == 0){$$=myprog=insert_program_func_dec($1,$2);}}
-        |                       Declaration kleenClosureFDefFDecDec                 {if(syntax_error_counter == 0){$$=myprog=insert_program_dec($1,$2);}}
-        ;
-
-kleenClosureFDefFDecDec:        /* Epsilon */                                       {if(syntax_error_counter == 0){$$= NULL;}}
-        |                       kleenClosureFDefFDecDec FunctionDefinition          {if(syntax_error_counter == 0){$$=insert_program_func_def_rem($1,$2);}}
-        |                       kleenClosureFDefFDecDec FunctionDeclaration         {if(syntax_error_counter == 0){$$=insert_program_func_dec_rem($1,$2);}}
-        |                       kleenClosureFDefFDecDec Declaration                 {if(syntax_error_counter == 0){$$=insert_program_dec_rem($1,$2);}}
-        ;
-
-FunctionDefinition :            TypeSpec ID LPAR ParameterList RPAR FunctionBody    {if(syntax_error_counter == 0){$$=insert_function_definition($1,$2,$4,$6);}}
-        ;
-
-FunctionBody:                   LBRACE RBRACE                                       {if(syntax_error_counter == 0){$$=NULL;}}
-        |                       LBRACE DeclarationsAndStatements RBRACE             {if(syntax_error_counter == 0){$$=$2;}}
-        ;
-
-DeclarationsAndStatements:      DeclarationsOrStatements                            {if(syntax_error_counter == 0){$$=$1;}}
-        |                       DeclarationsAndStatements DeclarationsOrStatements  {if(syntax_error_counter == 0){$$=insert_f_body_multiple($1,$2);}}
-        ;
-DeclarationsOrStatements:       Statement                                           {if(syntax_error_counter == 0){$$=insert_f_body_statement($1);} }
-        |                       Declaration                                         {if(syntax_error_counter == 0){$$=insert_f_body_declaration($1);} }
-        ;
-
-FunctionDeclaration:            TypeSpec ID LPAR ParameterList RPAR SEMI            {if(syntax_error_counter == 0){$$=insert_function_declaration($1,$2,$4);}}
-        ;
-
-ParameterList:    ParameterDeclaration kleenClosureCommaParameterDeclaration        {if(syntax_error_counter == 0){$$=insert_param_list($1, $2);}}
-        ;
-kleenClosureCommaParameterDeclaration:  /* Epsilon */                               {if(syntax_error_counter == 0){$$=NULL;}}
-        |       kleenClosureCommaParameterDeclaration COMMA ParameterDeclaration    {if(syntax_error_counter == 0){$$=insert_param_list_rem($1,$3);}}
-        ;
-
-ParameterDeclaration:           TypeSpec ID                                         {if(syntax_error_counter == 0){$$=insert_param_dec($1,$2);}}
-        |                       TypeSpec                                            {if(syntax_error_counter == 0){$$=insert_param_dec($1, NULL);}}
-        ;
-
-
-Declaration:      TypeSpec Declarator kleenClosureCommaDeclarator SEMI              {if(syntax_error_counter == 0){$$=insert_dec($1,$2,$3);}}
-        |         error SEMI                                                        {if(syntax_error_counter == 0){$$=NULL;}}
-        ;
-kleenClosureCommaDeclarator: /* Epsilon */                                          {if(syntax_error_counter == 0){$$=NULL;}}
-        |            kleenClosureCommaDeclarator COMMA Declarator                   {if(syntax_error_counter == 0){$$=insert_dec_rem($1,$3);}}
-        ;
-
-TypeSpec:               CHAR                                                        {if(syntax_error_counter == 0){$$=insert_tpspec(0, lines, columns - yyleng);} }
-        |               INT                                                         {if(syntax_error_counter == 0){$$=insert_tpspec(1, lines, columns - yyleng);}}
-        |               VOID                                                        {if(syntax_error_counter == 0){$$=insert_tpspec(2, lines, columns - yyleng);}}
-        |               SHORT                                                       {if(syntax_error_counter == 0){$$=insert_tpspec(3, lines, columns - yyleng);}}
-        |               DOUBLE                                                      {if(syntax_error_counter == 0){$$=insert_tpspec(4, lines, columns - yyleng);}}
-        ;
-
-Declarator:             ID                                                          {if(syntax_error_counter == 0){$$=insert_decl($1, NULL);}}
-        |               ID ASSIGN Expression                                        {if(syntax_error_counter == 0){$$=insert_decl($1,$3);}}
-        ;
-
-Statement:              Expression SEMI                                             {if(syntax_error_counter == 0){$$=insert_expr_statement($1);}}
-        |               SEMI                                                        {if(syntax_error_counter == 0){$$=NULL;}}
-        |               LBRACE kleenClosureStatement RBRACE                         {if(syntax_error_counter == 0){$$=insert_statlist($2);}}
-        |               IF LPAR Expression RPAR ErrorOrStat  %prec THEN             {if(syntax_error_counter == 0){$$=insert_if_statement($3,$5,NULL,$1);}}
-        |               IF LPAR Expression RPAR ErrorOrStat ELSE ErrorOrStat        {if(syntax_error_counter == 0){$$=insert_if_statement($3,$5,$7,$1);}}
-        |               WHILE LPAR Expression RPAR ErrorOrStat                      {if(syntax_error_counter == 0){$$=insert_while_statement($3,$5,$1);}}
-        |               RETURN SEMI                                                 {if(syntax_error_counter == 0){$$=insert_return(NULL,$1);}}
-        |               RETURN Expression SEMI                                      {if(syntax_error_counter == 0){$$=insert_return($2,$1);}}
-        |               LBRACE error RBRACE                                         {if(syntax_error_counter == 0){$$=NULL;}}
-        |               LBRACE RBRACE                                               {if(syntax_error_counter == 0){$$=NULL;}}
-        ;
-kleenClosureStatement:  ErrorOrStat                                                 {if(syntax_error_counter == 0){$$=$1;}}
-        |               kleenClosureStatement ErrorOrStat                           {if(syntax_error_counter == 0){$$=insert_statement($1,$2);}}
-        ;
-ErrorOrStat:            error SEMI                                                  {if(syntax_error_counter == 0){$$=NULL;}}
-        |               Statement                                                   {if(syntax_error_counter == 0){$$=$1;}}
-        ;
-
-Expression:             Expression OR Expression                                    {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,0,$3);}}
-        |               Expression AND Expression                                   {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,1,$3);}}
-        |               Expression EQ Expression                                    {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,2,$3);}}
-        |               Expression NE Expression                                    {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,3,$3);}}
-        |               Expression LT Expression                                    {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,4,$3);}}
-        |               Expression GT Expression                                    {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,5,$3);}}
-        |               Expression GE Expression                                    {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,6,$3);}}
-        |               Expression PLUS Expression                                  {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,7,$3);}}
-        |               Expression MINUS Expression                                 {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,8,$3);}}
-        |               Expression MUL Expression                                   {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,9,$3);}}
-        |               Expression DIV Expression                                   {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,10,$3);}}
-        |               Expression MOD Expression                                   {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,11,$3);}}
-        |               Expression ASSIGN Expression                                {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,12,$3);}}
-        |               Expression COMMA Expression                                 {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,13,$3);}}
-        |               Expression BITWISEAND Expression                            {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,14,$3);}}
-        |               Expression BITWISEXOR Expression                            {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,15,$3);}}
-        |               Expression BITWISEOR Expression                             {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,16,$3);}}
-        |               Expression LE Expression                                    {if(syntax_error_counter == 0){$$=insert_expression_op2($1,$2,17,$3);}}
-
-        |               NOT Expression                                              {if(syntax_error_counter == 0){$$=insert_expression_op1(0,$1,$2);}}
-        |               MINUS Expression    %prec OP1                               {if(syntax_error_counter == 0){$$=insert_expression_op1(1,$1,$2);}}
-        |               PLUS Expression     %prec OP1                               {if(syntax_error_counter == 0){$$=insert_expression_op1(2,$1,$2);}}
-
-        |               ID LPAR Expression kleenClosureCommaExpr RPAR               {if(syntax_error_counter == 0){$$=insert_expression_call($1,$3,$4);}}
-        |               ID LPAR RPAR                                                {if(syntax_error_counter == 0){$$=insert_expression_call($1,NULL,NULL);}}
-
-        |               CHRLIT                                                      {if(syntax_error_counter == 0){$$=insert_expression_terminal($1,1);}}
-        |               ID                                                          {if(syntax_error_counter == 0){$$=insert_expression_terminal($1,2);}}
-        |               INTLIT                                                      {if(syntax_error_counter == 0){$$=insert_expression_terminal($1,5);}}
-        |               REALLIT                                                     {if(syntax_error_counter == 0){$$=insert_expression_terminal($1,7);}}
-
-        |               LPAR Expression RPAR                                        {if(syntax_error_counter == 0){$$=$2;}}
-        |               ID LPAR error RPAR                                          {if(syntax_error_counter == 0){$$=NULL;}}
-        |               LPAR error RPAR                                             {if(syntax_error_counter == 0){$$=NULL;}}
-        
-
-kleenClosureCommaExpr:   /* Epsilon */ %prec COMMA                                  {if(syntax_error_counter == 0){$$=NULL;}}
-        |               kleenClosureCommaExpr COMMA Expression                      {if(syntax_error_counter == 0){$$=insert_expression_kleen($1,$3);}}  
-        ;
-
+%type <tree> program external header parameters parameter type initializer
+%type <tree> body statement block optional_expression expression assignment arguments
+%type <list> variables
 
 %%
 
-void yyerror(char *msg) {
-        //printf("columns = %d; yyleng = %d\n",columns,yyleng);
-        printf ("Line %d, col %d: %s: %s\n" , lines, columns - yyleng, msg , yytext);
-        ++syntax_error_counter;
+program
+    : external         { root = $$ = append(node(Program, (Token){0}), $1); }
+    | program external { $$ = append($1, $2); }
+    ;
+
+external
+    : variables SEMI   { $$ = $1.first; }
+    | header SEMI      { $$ = $1; }
+    | header body RBRACE
+        { $1->kind = FuncDefinition; $$ = append($1, $2); }
+    | header body error RBRACE { $$ = NULL; }
+    | error SEMI       { $$ = NULL; }
+    ;
+
+header
+    : type ID LPAR parameters RPAR
+        { $$ = append(binary(FuncDeclaration, $2, $1, node(Id, $2)), $4); }
+    ;
+
+parameters
+    : parameter                  { $$ = append(node(ParamList, $1->token), $1); }
+    | parameters COMMA parameter { $$ = append($1, $3); }
+    ;
+
+parameter
+    : type    { $$ = append(node(ParamDeclaration, $1->token), $1); }
+    | type ID { $$ = binary(ParamDeclaration, $1->token, $1, node(Id, $2)); }
+    ;
+
+type
+    : CHAR   { $$ = node(Char, $1); }
+    | SHORT  { $$ = node(Short, $1); }
+    | INT    { $$ = node(Int, $1); }
+    | DOUBLE { $$ = node(Double, $1); }
+    | VOID   { $$ = node(Void, $1); }
+    ;
+
+/* Split a grouped declaration into siblings. Each owns a distinct type node. */
+variables
+    : type ID initializer
+        { $$.first = $$.last = variable($1, $2, $3); }
+    | variables COMMA ID initializer
+        {
+            Node *type = $1.first->child;
+            $$.first = $1.first;
+            $$.last = $1.last->next = variable(node(type->kind, type->token), $3, $4);
+        }
+    ;
+
+initializer
+    : /* empty */       { $$ = NULL; }
+    | ASSIGN assignment { $$ = $2; }
+    ;
+
+/* Only the outermost braces of a function allow declarations. */
+body
+    : LBRACE              { $$ = node(FuncBody, $1); }
+    | body variables SEMI { $$ = append($1, $2.first); }
+    | body statement      { $$ = append($1, $2); }
+    ;
+
+block
+    : LBRACE          { $$ = node(StatList, $1); }
+    | block statement { $$ = append($1, $2); }
+    ;
+
+statement
+    : optional_expression SEMI           { $$ = $1; }
+    | block RBRACE
+        { $$ = $1->child == $1->last ? $1->child : $1; }
+    | IF LPAR expression RPAR statement %prec IF
+        { $$ = conditional($1, $3, $5, NULL); }
+    | IF LPAR expression RPAR statement ELSE statement
+        { $$ = conditional($1, $3, $5, $7); }
+    | WHILE LPAR expression RPAR statement
+        { $$ = binary(While, $1, $3, required($5, $1)); }
+    | RETURN optional_expression SEMI
+        { $$ = append(node(Return, $1), required($2, $1)); }
+    | error SEMI         { $$ = NULL; }
+    | block error RBRACE { $$ = NULL; }
+    ;
+
+optional_expression
+    : /* empty */ { $$ = NULL; }
+    | expression  { $$ = $1; }
+    ;
+
+/* Commas separate arguments and declarators unless protected by parentheses. */
+expression
+    : assignment                  { $$ = $1; }
+    | expression COMMA assignment { $$ = binary(Comma, $2, $1, $3); }
+    ;
+
+assignment
+    : assignment ASSIGN assignment     { $$ = binary(Store, $2, $1, $3); }
+    | assignment OR assignment         { $$ = binary(Or, $2, $1, $3); }
+    | assignment AND assignment        { $$ = binary(And, $2, $1, $3); }
+    | assignment BITWISEOR assignment  { $$ = binary(BitWiseOr, $2, $1, $3); }
+    | assignment BITWISEXOR assignment { $$ = binary(BitWiseXor, $2, $1, $3); }
+    | assignment BITWISEAND assignment { $$ = binary(BitWiseAnd, $2, $1, $3); }
+    | assignment EQ assignment         { $$ = binary(Eq, $2, $1, $3); }
+    | assignment NE assignment         { $$ = binary(Ne, $2, $1, $3); }
+    | assignment LT assignment         { $$ = binary(Lt, $2, $1, $3); }
+    | assignment GT assignment         { $$ = binary(Gt, $2, $1, $3); }
+    | assignment LE assignment         { $$ = binary(Le, $2, $1, $3); }
+    | assignment GE assignment         { $$ = binary(Ge, $2, $1, $3); }
+    | assignment PLUS assignment       { $$ = binary(Add, $2, $1, $3); }
+    | assignment MINUS assignment      { $$ = binary(Sub, $2, $1, $3); }
+    | assignment MUL assignment        { $$ = binary(Mul, $2, $1, $3); }
+    | assignment DIV assignment        { $$ = binary(Div, $2, $1, $3); }
+    | assignment MOD assignment        { $$ = binary(Mod, $2, $1, $3); }
+    | PLUS assignment %prec NOT        { $$ = append(node(Plus, $1), $2); }
+    | MINUS assignment %prec NOT       { $$ = append(node(Minus, $1), $2); }
+    | NOT assignment                   { $$ = append(node(Not, $1), $2); }
+    | ID                               { $$ = node(Id, $1); }
+    | INTLIT                           { $$ = node(IntLit, $1); }
+    | REALLIT                          { $$ = node(RealLit, $1); }
+    | CHRLIT                           { $$ = node(ChrLit, $1); }
+    | LPAR expression RPAR             { $$ = $2; }
+    | ID LPAR RPAR                     { $$ = append(node(Call, $1), node(Id, $1)); }
+    | arguments RPAR                   { $$ = $1; }
+    | ID LPAR error RPAR               { $$ = NULL; }
+    | LPAR error RPAR                  { $$ = NULL; }
+    ;
+
+arguments
+    : ID LPAR assignment         { $$ = binary(Call, $1, node(Id, $1), $3); }
+    | arguments COMMA assignment { $$ = append($1, $3); }
+    ;
+
+%%
+
+void yyerror(const char *message)
+{
+    ++syntax_errors;
+    diagnostic(current_token.loc, "%s: %s", message, current_token.text);
 }
