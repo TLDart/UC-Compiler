@@ -1,12 +1,8 @@
-uccompiler
-lex.yy.c
+/uccompiler
+/build/
+/dist/
+__pycache__/
 *.swp*
 *.info
 .history
-y.output
 .vscode
-y.tab.c
-y.tab.h
-/dist/
-/build/
-__pycache__/

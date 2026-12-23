@@ -10,7 +10,8 @@ import tempfile
 from differential import compare
 
 COMPILER = Path(sys.argv[1] if len(sys.argv) > 1 else "uccompiler").resolve()
-PROGRAMS = Path("tests/programs")
+FIXTURES = Path("tests/fixtures")
+EXAMPLES = Path("examples")
 
 
 def run(command, data=b"", status=0):
@@ -32,13 +33,21 @@ def check(name, actual, expected):
         raise AssertionError(f"{name}\n{''.join(diff)[:3000]}")
 
 
-def fixtures(folder, option, errors):
-    files = sorted(p for p in Path(folder).iterdir() if p.suffix in (".uc", ".c"))
+def fixtures(stage, option, errors):
+    folder = FIXTURES / stage
+    files = sorted(folder.glob("*.out"))
     if not files:
         raise AssertionError(f"No fixtures in {folder}")
-    for source in files:
+    for source in folder.glob("*.uc"):
+        if not source.with_suffix(".out").exists():
+            raise AssertionError(f"Missing expected output for {source}")
+    for output in files:
+        source = output.with_suffix(".uc")
+        if not source.exists():
+            # The runnable examples also serve as input to multiple stages.
+            source = EXAMPLES / source.name
         data = source.read_bytes()
-        expected = source.with_suffix(".out").read_bytes()
+        expected = output.read_bytes()
         check(f"{option} {source}", compile_uc(data, option), expected)
         diagnostics = b"".join(row for row in expected.splitlines(True) if row.startswith(b"Line "))
         check(f"{errors} {source}", compile_uc(data, errors), diagnostics)
@@ -46,8 +55,8 @@ def fixtures(folder, option, errors):
 
 
 def options():
-    source = (PROGRAMS / "errors.uc").read_bytes()
-    expected = (PROGRAMS / "errors.out").read_bytes()
+    source = (FIXTURES / "cli" / "diagnostics.uc").read_bytes()
+    expected = (FIXTURES / "cli" / "diagnostics.out").read_bytes()
     for args in [(), ("-e3",), ("-unknown",)]:
         check(f"semantic errors {args}", compile_uc(source, *args), expected)
     check("stop before semantics", compile_uc(source, "-e2"), b"")
@@ -90,17 +99,17 @@ def runtime():
     if not engines:
         raise RuntimeError("Add lli or clang to PATH to run the LLVM tests")
     cases = [
-        ("case_tests/first.c", b"ABCDEFGHIJKLMNOPQRSTUVWXYZ", b""),
-        ("casetests2/sierpinski.c", b"".join(
+        (EXAMPLES / "alphabet.uc", b"ABCDEFGHIJKLMNOPQRSTUVWXYZ", b""),
+        (EXAMPLES / "sierpinski.uc", b"".join(
             bytes(32 if i & j else 43 for j in range(32)) + b"\n" for i in range(32)), b""),
-        (PROGRAMS / "echo.uc", bytes(range(256)), bytes(range(256))),
-        (PROGRAMS / "flow.uc", b"23\n", b""),
-        (PROGRAMS / "functions.uc", b"72010\n", b""),
-        (PROGRAMS / "globals.uc", b"2781", b""),
-        (PROGRAMS / "numeric.uc", b"AB\t'\"\\\n", b""),
+        (EXAMPLES / "echo.uc", bytes(range(256)), bytes(range(256))),
+        (EXAMPLES / "control-flow.uc", b"23\n", b""),
+        (EXAMPLES / "recursion.uc", b"72010\n", b""),
+        (EXAMPLES / "globals.uc", b"2781", b""),
+        (EXAMPLES / "numeric.uc", b"AB\t'\"\\\n", b""),
     ]
     for path, output, stdin in cases:
-        execute(path, Path(path).read_bytes(), output, stdin)
+        execute(path, path.read_bytes(), output, stdin)
     name = b"very_long_" + b"x" * 4096
     execute("long local", b"int main(void){int " + name + b"=42;return " + name + b";}",
             b"", status=42)
@@ -109,9 +118,9 @@ def runtime():
 
 
 if __name__ == "__main__":
-    fixtures("case_tests", "-l", "-e1")
-    fixtures("casetests2", "-t", "-e2")
-    fixtures("casetests3", "-s", "-e3")
+    fixtures("lexer", "-l", "-e1")
+    fixtures("parser", "-t", "-e2")
+    fixtures("semantics", "-s", "-e3")
     options()
     runtime()
     if shutil.which("clang"):

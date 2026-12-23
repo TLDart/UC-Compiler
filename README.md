@@ -5,18 +5,31 @@ Coimbra assignment.
 
 ```sh
 make
-./uccompiler < case_tests/first.c > build-first.ll
-lli build-first.ll
+./uccompiler < examples/alphabet.uc > build/alphabet.ll
+lli build/alphabet.ll
 ```
 
 Expected output is `ABCDEFGHIJKLMNOPQRSTUVWXYZ` with no trailing newline.
-If you have Clang instead of `lli`, use `clang build-first.ll -o first && ./first`.
+If you have Clang instead of `lli`, use `clang build/alphabet.ll -o build/alphabet && ./build/alphabet`.
 
 This branch implements all four milestones in C99. UC supports signed
 `char`, `short`, `int`, and `double`, functions, global and local variables,
 expressions, `if`/`else`, `while`, and `return`. Programs use `getchar` and
-`putchar` for byte input and output. See the [technical report](docs/REPORT.md)
+`putchar` for byte input and output. See the [technical report](docs/design.md)
 for the grammar, data structures, and LLVM code generation.
+
+## Repository layout
+
+| Directory | Contents |
+| --- | --- |
+| [src/](src/) | Compiler driver, shared data structures, lexer, parser, semantic checks and LLVM emitter |
+| [examples/](examples/) | Runnable UC programs, including [recursion](examples/recursion.uc) and [byte I/O](examples/echo.uc) |
+| [tests/](tests/) | Test runner, [fixtures by stage](tests/fixtures/) and comparison with Clang |
+| [tools/](tools/) | Run, test and packaging scripts |
+| [docs/](docs/) | Compiler design, testing notes and original project report |
+
+Make puts generated files in `build/` and keeps `./uccompiler` at the root.
+To rebuild and run one example, use `./tools/run.sh examples/alphabet.uc -s`.
 
 ## Tools
 
@@ -38,11 +51,11 @@ standard output. Use one option at a time.
 
 | Command | Output |
 | --- | --- |
-| `./uccompiler -l < case_tests/first.c` | Tokens and lexical diagnostics |
-| `./uccompiler -t < casetests2/first.c` | Diagnostics and the syntax tree |
-| `./uccompiler -s < casetests3/first.c` | Diagnostics, symbol tables and the typed tree |
-| `./uccompiler -e3 < tests/programs/errors.uc` | Diagnostics through semantic analysis. Use `-e1` or `-e2` to stop earlier |
-| `./uccompiler < tests/programs/functions.uc` | LLVM IR for valid input, otherwise diagnostics |
+| `./uccompiler -l < examples/alphabet.uc` | Tokens and lexical diagnostics |
+| `./uccompiler -t < examples/alphabet.uc` | Diagnostics and the syntax tree |
+| `./uccompiler -s < examples/alphabet.uc` | Diagnostics, symbol tables and the typed tree |
+| `./uccompiler -e3 < tests/fixtures/cli/diagnostics.uc` | Diagnostics through semantic analysis. Use `-e1` or `-e2` to stop earlier |
+| `./uccompiler < examples/recursion.uc` | LLVM IR for valid input, otherwise diagnostics |
 
 An unknown option selects the default mode. Syntax errors suppress the tree.
 After a lexical error, `-t` and `-s` still show the tree if parsing succeeds.
@@ -63,18 +76,20 @@ make check-packages
 3. `make check-packages` builds and runs each milestone in a fresh directory.
    Use `make package` to create the archives without running tests.
 
+Packaging renames [lexer.l](src/lexer.l) and [parser.y](src/parser.y) to
+`uccompiler.l` and `uccompiler.y` as required by the assignment.
 The flat source archives are `dist/1.zip` through `dist/4.zip`.
 `dist/uccompiler.zip` is a copy of the final archive. They are reproducible
 build outputs for this implementation. The first archive contains only the
 scanner. The others include the sources for all stages up to that milestone.
 
-Read the [validation notes](docs/TESTING.md) for coverage, assumptions, and
+Read the [validation notes](docs/testing.md) for coverage, assumptions, and
 two changes to the historical expected results. Run `make clean` to remove
 generated C files and compiler binaries.
 
 ## Project history
 
 Duarte Dias and [Miguel Rabuge](https://github.com/MikeLrUC) wrote the original
-project. The [original Portuguese report](Report%20%28in%20portuguese%29.pdf)
+project. The [original Portuguese report](docs/original-report-pt.pdf)
 describes that version. This branch contains a new implementation by OpenAI
 Codex. It keeps the original test inputs and the [MIT license](LICENSE).

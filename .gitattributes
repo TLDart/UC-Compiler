@@ -1,0 +1,2 @@
+# The scanner tests include deliberate CR, CRLF and invalid byte sequences.
+tests/fixtures/** -text

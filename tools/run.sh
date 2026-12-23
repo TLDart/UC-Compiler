@@ -6,6 +6,6 @@ if [ "$#" -eq 0 ]; then
 fi
 exec 0< "$1"
 shift
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 make -s uccompiler >&2
 exec ./uccompiler "$@"

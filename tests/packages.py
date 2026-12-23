@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 
-MODES = [("-l", "case_tests"), ("-t", "casetests2"), ("-s", "casetests3")]
+MODES = [("-l", "lexer"), ("-t", "parser"), ("-s", "semantics")]
 
 for stage in range(1, 5):
     with TemporaryDirectory() as work, ZipFile(f"dist/{stage}.zip") as archive:
@@ -18,10 +18,10 @@ for stage in range(1, 5):
         sources = sorted(p.name for p in Path(work).glob("*.c"))
         subprocess.run([os.environ.get("CC", "cc"), "-std=c99", *sources, "-o", "uccompiler"],
                        cwd=work, check=True)
-        example = Path("case_tests/first.c").read_bytes()
+        example = Path("examples/alphabet.uc").read_bytes()
         for option, folder in MODES[:stage]:
             got = subprocess.check_output(["./uccompiler", option], cwd=work, input=example)
-            assert got == (Path(folder) / "first.out").read_bytes(), (stage, option)
+            assert got == Path("tests/fixtures", folder, "alphabet.out").read_bytes(), (stage, option)
         default = subprocess.check_output(["./uccompiler"], cwd=work, input=example)
         expected = subprocess.check_output(["./uccompiler"], input=example) if stage == 4 else b""
         assert default == expected, stage
