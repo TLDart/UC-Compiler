@@ -1,0 +1,13 @@
+Line 1, col 1: Invalid use of void type in declaration
+Line 2, col 12: Invalid use of void type in declaration
+Line 3, col 19: Symbol x already defined
+Line 5, col 5: Conflicting types (got int(short), expected int(double))
+Line 8, col 5: Symbol x is not a function
+Line 9, col 7: Operator = cannot be applied to types int, double
+Line 10, col 5: Lvalue required
+Line 11, col 5: Operator - cannot be applied to type int(int)
+Line 12, col 13: Conflicting types (got double, expected int)
+Line 13, col 5: Wrong number of arguments to function getchar (got 1, required 0)
+Line 14, col 9: Conflicting types (got double, expected int)
+Line 15, col 12: Unknown symbol missing
+Line 15, col 12: Conflicting types (got undef, expected int)

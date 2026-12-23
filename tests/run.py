@@ -1,0 +1,118 @@
+"""Black-box UC tests. Run from the repository root with make test."""
+from difflib import unified_diff
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from differential import compare
+
+COMPILER = Path(sys.argv[1] if len(sys.argv) > 1 else "uccompiler").resolve()
+PROGRAMS = Path("tests/programs")
+
+
+def run(command, data=b"", status=0):
+    result = subprocess.run(command, input=data, stdout=subprocess.PIPE, timeout=15)
+    if result.returncode != status:
+        raise AssertionError(f"{command} returned {result.returncode}, expected {status}")
+    return result.stdout
+
+
+def compile_uc(data, *options):
+    return run([COMPILER, *options], data)
+
+
+def check(name, actual, expected):
+    if actual != expected:
+        def lines(data):
+            return data.decode(errors="backslashreplace").splitlines(keepends=True)
+        diff = unified_diff(lines(expected), lines(actual), "expected", "actual")
+        raise AssertionError(f"{name}\n{''.join(diff)[:3000]}")
+
+
+def fixtures(folder, option, errors):
+    files = sorted(p for p in Path(folder).iterdir() if p.suffix in (".uc", ".c"))
+    if not files:
+        raise AssertionError(f"No fixtures in {folder}")
+    for source in files:
+        data = source.read_bytes()
+        expected = source.with_suffix(".out").read_bytes()
+        check(f"{option} {source}", compile_uc(data, option), expected)
+        diagnostics = b"".join(row for row in expected.splitlines(True) if row.startswith(b"Line "))
+        check(f"{errors} {source}", compile_uc(data, errors), diagnostics)
+    print(f"{len(files)} fixtures passed for {option} and {errors}", flush=True)
+
+
+def options():
+    source = (PROGRAMS / "errors.uc").read_bytes()
+    expected = (PROGRAMS / "errors.out").read_bytes()
+    for args in [(), ("-e3",), ("-unknown",)]:
+        check(f"semantic errors {args}", compile_uc(source, *args), expected)
+    check("stop before semantics", compile_uc(source, "-e2"), b"")
+    valid = b"int main(void){return 0;}"
+    check("unknown option", compile_uc(valid, "-x"), compile_uc(valid))
+    invalid = b"@int main(void){return missing;}"
+    lexical = b"Line 1, col 1: illegal character (@)\n"
+    check("lexical failure", compile_uc(invalid), lexical)
+    check("lexical failure -e3", compile_uc(invalid, "-e3"), lexical)
+    for mode in ("-t", "-s"):
+        check(f"lexical recovery {mode}", compile_uc(invalid, mode),
+              lexical + compile_uc(b" " + invalid[1:], mode))
+    for mode in ([], ["-t"], ["-s"], ["-e3"]):
+        check("incomplete input", compile_uc(b"int x", *mode),
+              b"Line 1, col 6: syntax error: \n")
+    check("comment at EOF", compile_uc(b"int x;\r\n\t/*", "-e2"),
+          b"Line 2, col 2: unterminated comment\n")
+    print("Option handling, recovery and semantic diagnostics passed", flush=True)
+
+
+def execute(name, data, expected, stdin=b"", status=0):
+    ir = compile_uc(data)
+    if not ir.startswith((b"declare ", b"@")):
+        raise AssertionError(f"{name} produced diagnostics\n{ir[:1000]!r}")
+    with tempfile.TemporaryDirectory() as work:
+        module = Path(work) / "program.ll"
+        module.write_bytes(ir)
+        if shutil.which("llvm-as"):
+            run(["llvm-as", module, "-o", os.devnull])
+        if shutil.which("lli"):
+            check(f"lli {name}", run(["lli", module], stdin, status), expected)
+        if shutil.which("clang"):
+            binary = Path(work) / "program"
+            run(["clang", "-Wno-override-module", "-O2", module, "-o", binary])
+            check(f"clang {name}", run([binary], stdin, status), expected)
+
+
+def runtime():
+    engines = [tool for tool in ("lli", "clang") if shutil.which(tool)]
+    if not engines:
+        raise RuntimeError("Add lli or clang to PATH to run the LLVM tests")
+    cases = [
+        ("case_tests/first.c", b"ABCDEFGHIJKLMNOPQRSTUVWXYZ", b""),
+        ("casetests2/sierpinski.c", b"".join(
+            bytes(32 if i & j else 43 for j in range(32)) + b"\n" for i in range(32)), b""),
+        (PROGRAMS / "echo.uc", bytes(range(256)), bytes(range(256))),
+        (PROGRAMS / "flow.uc", b"23\n", b""),
+        (PROGRAMS / "functions.uc", b"72010\n", b""),
+        (PROGRAMS / "globals.uc", b"2781", b""),
+        (PROGRAMS / "numeric.uc", b"AB\t'\"\\\n", b""),
+    ]
+    for path, output, stdin in cases:
+        execute(path, Path(path).read_bytes(), output, stdin)
+    name = b"very_long_" + b"x" * 4096
+    execute("long local", b"int main(void){int " + name + b"=42;return " + name + b";}",
+            b"", status=42)
+    execute("signed octal", br"int main(void){return '\377' != -1;}", b"")
+    print(f"{len(cases) + 2} programs passed with {' and '.join(engines)}")
+
+
+if __name__ == "__main__":
+    fixtures("case_tests", "-l", "-e1")
+    fixtures("casetests2", "-t", "-e2")
+    fixtures("casetests3", "-s", "-e3")
+    options()
+    runtime()
+    if shutil.which("clang"):
+        compare(execute)
