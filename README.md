@@ -122,6 +122,17 @@ and adds four cases. In [one new case](tests/fixtures/parser/recover-body.uc),
 `main` reports errors on lines 3 and 8. This branch also finds the invalid
 expression on line 5 after recovering at the closing brace.
 
+### Bugs and errors in `main`
+
+The original compiler accepts some invalid programs without a diagnostic.
+For example, after `int a;` it accepts both `char a;` and `int a = missing;`
+in separate tests. This branch reports the type conflict in the first case
+and the undeclared name in the second.
+
+The [bug report](docs/main-bugs.md) includes the inputs, observed output,
+links to the original code and a command to reproduce the results. It
+lists parser recovery, I/O failures and memory leaks separately.
+
 ### Design and build
 
 | Area | Code on `main` | Code on this branch |
