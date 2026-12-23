@@ -38,6 +38,7 @@ To rebuild and run one example, use `./tools/run.sh examples/alphabet.uc -s`.
 | Build | Make, a C99 compiler, Flex and Bison |
 | Run LLVM IR | LLVM `lli` or Clang |
 | Run tests | Python 3.9+ and `lli` or Clang. Add `llvm-as` for assembly checks |
+| Measure coverage | Matching Clang, llvm-profdata and llvm-cov tools |
 | Build archives | Python 3.9+ with its standard library |
 
 The build uses `bison -y -d` for the yacc interface. It needs no LLVM libraries.
@@ -66,14 +67,19 @@ file in a script, test whether `-e3` produces any output.
 
 ```sh
 make test
+make coverage
 make sanitize
 make check-packages
 ```
 
 1. `make test` checks the saved outputs, option behavior, and executable programs.
    When Clang is available, it also compares 600 generated expressions against C99.
-2. `make sanitize` runs the same tests with AddressSanitizer and UndefinedBehaviorSanitizer.
-3. `make check-packages` builds and runs each milestone in a fresh directory.
+2. `make coverage` measures handwritten C lines, functions and branches. It
+   also checks every lexer rule and parser production. Open
+   `build/coverage/html/index.html` for line counts and missed branches.
+3. `make sanitize` runs the same tests with AddressSanitizer and UndefinedBehaviorSanitizer.
+4. `make check-packages` builds each milestone in a fresh directory and runs
+   all fixtures for the stages it supports.
    Use `make package` to create the archives without running tests.
 
 Packaging renames [lexer.l](src/lexer.l) and [parser.y](src/parser.y) to

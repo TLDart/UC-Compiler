@@ -1,0 +1,48 @@
+===== Global Symbol Table =====
+putchar	int(int)
+getchar	int(void)
+first	double(int)
+other	int(void)
+
+===== Function first Symbol Table =====
+return	double
+n	int	param
+
+===== Function other Symbol Table =====
+return	int
+
+Program
+..FuncDeclaration
+....Double
+....Id(first)
+....ParamList
+......ParamDeclaration
+........Int
+........Id(old)
+..FuncDefinition
+....Int
+....Id(other)
+....ParamList
+......ParamDeclaration
+........Void
+....FuncBody
+......Return
+........IntLit(1) - int
+..FuncDefinition
+....Double
+....Id(first)
+....ParamList
+......ParamDeclaration
+........Int
+........Id(n)
+....FuncBody
+......Return
+........Add - double
+..........Id(n) - int
+..........RealLit(0.5) - double
+..FuncDeclaration
+....Double
+....Id(first)
+....ParamList
+......ParamDeclaration
+........Int

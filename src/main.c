@@ -79,5 +79,7 @@ int main(int argc, char **argv)
     compile(argc > 1 ? argv[1] : "");
     yylex_destroy();
     release_memory();
+    /* A short result can stay buffered until after the exit status is set. */
+    fflush(stdout);
     return ferror(stdout) ? 1 : 0;
 }

@@ -4,15 +4,57 @@ Run `make test` from the repository root. The test runner compares bytes,
 including tabs, line endings, and trailing spaces. A mismatch shows the
 command or case and a diff. The compiler tests run without network access.
 
-## Coverage
+## Measure coverage locally
+
+Run `make coverage` with matching versions of Clang, `llvm-profdata` and
+`llvm-cov` on your path. On macOS, the script can find the Apple LLVM tools
+through `xcrun`. The command builds separate instrumented binaries and starts
+each run with fresh counters.
+
+| Measure | Verified on macOS with LLVM 22 | Minimum for a passing run |
+| --- | ---: | ---: |
+| Lines in `src/*.c` | 749/749 (100%) | 99% |
+| Functions in `src/*.c` | 57/57 (100%) | 100% |
+| Branches in `src/*.c` | 516/524 (98.47%) | 97% |
+| Lexer rules | 50/50 | All |
+| Parser productions | 69/69 | All |
+
+Open `build/coverage/html/index.html` for the handwritten C report.
+The counters combine the command-line tests with [unit tests](../tests/unit.c)
+for tree operations, missing types and allocation failure. Only the unit
+executable substitutes an allocator. This allows deterministic failure
+testing without exhausting system memory.
+
+Six missing branch outcomes on this Mac come from compiler-folded checks
+in `snprintf` macros. Two others come from conditions whose outcomes are
+constrained by the operator kinds and types that reach them. The report
+retains these branches. Counts can vary by platform and compiler version.
+
+Clang maps the Flex and Bison actions to their generated C files.
+[The coverage script](../tools/coverage.py) checks the execution counter
+for each rule in the generated switch statements. It includes both scanner
+end-of-file rules and excludes Flex's internal failure case and Bison's
+automatic accept rule. It fails if it cannot match the rule counters.
+For the full totals, including generated scanner and parser support code,
+see `build/coverage/all-files.txt`. A covered rule can still have untested
+inputs. The checks below compare behavior against independent expectations.
+
+## What the tests check
 
 | Input | Check |
 | --- | --- |
-| 49 scanner cases in [lexer](../tests/fixtures/lexer/) | Exact token stream and `-e1` diagnostics |
-| 16 parser cases in [parser](../tests/fixtures/parser/) | Exact tree or recovery diagnostics and `-e2` output |
-| 7 semantic cases in [semantics](../tests/fixtures/semantics/) | Exact tables, annotations, diagnostics and `-e3` output |
-| [Runtime tests](../tests/run.py) | Alphabet, Sierpiński pattern, byte I/O, nested conditions, recursion, globals, conversions, long names and octal escapes |
+| 50 [lexer cases](../tests/fixtures/lexer/) | Exact token stream and `-e1` diagnostics |
+| 18 [parser cases](../tests/fixtures/parser/) | Tree shape, precedence, recovery and `-e2` diagnostics |
+| 8 [semantic cases](../tests/fixtures/semantics/) | Tables, annotations, declaration order and `-e3` diagnostics |
+| 630 [type checks](../tests/semantics.py) | All pairs of six operand types for 16 binary operators, plus assignments, unary operators and conditions |
+| 13 [runtime programs](../tests/run.py) | Output bytes and exit codes, including [conversions, returns, recursive entry and argument evaluation](../tests/fixtures/runtime/) |
 | [Differential test](../tests/differential.py) | Compare output bytes for 600 deterministic expressions with Clang in C99 mode |
+
+The [driver tests](../tests/fixtures/cli/) check invalid declarations, scope
+and failure messages. Boundary tests exercise a 65,537-byte identifier,
+1,000 nested parentheses, three line endings and failed writes to stdout.
+`make check-packages` repeats the applicable stage fixtures and checks
+default behavior in each of the four isolated archives.
 
 The runner uses all available engines on `PATH`. It assembles IR with
 `llvm-as` when available, runs it with `lli`, and builds optimized native
@@ -23,7 +65,7 @@ all nine messages in the assignment's semantic diagnostic catalog.
 
 ## Historical fixtures
 
-All 72 cases use the original input bytes. Two expected outputs differ from
+All 72 historical cases use the original input bytes. Two expected outputs differ from
 the original repository. The changes are isolated in commit `cb99cde`.
 
 The runner pairs each `.out` file with the matching `.uc` input in the same

@@ -5,8 +5,15 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+from run import check, fixtures, run
 
-MODES = [("-l", "lexer"), ("-t", "parser"), ("-s", "semantics")]
+MODES = [("lexer", "-l", "-e1"), ("parser", "-t", "-e2"), ("semantics", "-s", "-e3")]
+# Each milestone defaults to the diagnostics it understands. Only stage 4 emits IR.
+ERRORS = [
+    (b"@int x;", b"Line 1, col 1: illegal character (@)\n"),
+    (b"int x = ;", b"Line 1, col 9: syntax error: ;\n"),
+    (b"int x = y;", b"Line 1, col 9: Unknown symbol y\n"),
+]
 
 for stage in range(1, 5):
     with TemporaryDirectory() as work, ZipFile(f"dist/{stage}.zip") as archive:
@@ -18,11 +25,12 @@ for stage in range(1, 5):
         sources = sorted(p.name for p in Path(work).glob("*.c"))
         subprocess.run([os.environ.get("CC", "cc"), "-std=c99", *sources, "-o", "uccompiler"],
                        cwd=work, check=True)
+        compiler = Path(work).resolve() / "uccompiler"
+        for folder, option, errors in MODES[:stage]:
+            fixtures(folder, option, errors, compiler)
+        for data, diagnostic in ERRORS[:stage]:
+            check(f"milestone {stage} diagnostics", run([compiler], data), diagnostic)
         example = Path("examples/alphabet.uc").read_bytes()
-        for option, folder in MODES[:stage]:
-            got = subprocess.check_output(["./uccompiler", option], cwd=work, input=example)
-            assert got == Path("tests/fixtures", folder, "alphabet.out").read_bytes(), (stage, option)
-        default = subprocess.check_output(["./uccompiler"], cwd=work, input=example)
-        expected = subprocess.check_output(["./uccompiler"], input=example) if stage == 4 else b""
-        assert default == expected, stage
+        expected = run(["./uccompiler"], example) if stage == 4 else b""
+        check(f"milestone {stage} default", run([compiler], example), expected)
         print(f"Milestone {stage} archive builds and runs")

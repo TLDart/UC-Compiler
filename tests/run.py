@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from differential import compare
+from semantics import type_matrix
 
 COMPILER = Path(sys.argv[1] if len(sys.argv) > 1 else "uccompiler").resolve()
 FIXTURES = Path("tests/fixtures")
@@ -33,7 +34,7 @@ def check(name, actual, expected):
         raise AssertionError(f"{name}\n{''.join(diff)[:3000]}")
 
 
-def fixtures(stage, option, errors):
+def fixtures(stage, option, errors, compiler=COMPILER):
     folder = FIXTURES / stage
     files = sorted(folder.glob("*.out"))
     if not files:
@@ -48,18 +49,19 @@ def fixtures(stage, option, errors):
             source = EXAMPLES / source.name
         data = source.read_bytes()
         expected = output.read_bytes()
-        check(f"{option} {source}", compile_uc(data, option), expected)
+        check(f"{option} {source}", run([compiler, option], data), expected)
         diagnostics = b"".join(row for row in expected.splitlines(True) if row.startswith(b"Line "))
-        check(f"{errors} {source}", compile_uc(data, errors), diagnostics)
+        check(f"{errors} {source}", run([compiler, errors], data), diagnostics)
     print(f"{len(files)} fixtures passed for {option} and {errors}", flush=True)
 
 
 def options():
-    source = (FIXTURES / "cli" / "diagnostics.uc").read_bytes()
-    expected = (FIXTURES / "cli" / "diagnostics.out").read_bytes()
-    for args in [(), ("-e3",), ("-unknown",)]:
-        check(f"semantic errors {args}", compile_uc(source, *args), expected)
-    check("stop before semantics", compile_uc(source, "-e2"), b"")
+    for path in sorted((FIXTURES / "cli").glob("*.uc")):
+        source = path.read_bytes()
+        expected = path.with_suffix(".out").read_bytes()
+        for args in [(), ("-e3",), ("-unknown",)]:
+            check(f"{path} {args}", compile_uc(source, *args), expected)
+        check(f"{path} stop before semantics", compile_uc(source, "-e2"), b"")
     valid = b"int main(void){return 0;}"
     check("unknown option", compile_uc(valid, "-x"), compile_uc(valid))
     invalid = b"@int main(void){return missing;}"
@@ -75,6 +77,37 @@ def options():
     check("comment at EOF", compile_uc(b"int x;\r\n\t/*", "-e2"),
           b"Line 2, col 2: unterminated comment\n")
     print("Option handling, recovery and semantic diagnostics passed", flush=True)
+
+
+def boundaries():
+    # Force scanner buffer growth, an oversized arena block and parser stack growth.
+    name = b"x" * 65537
+    check("large identifier", compile_uc(b"int " + name + b";", "-t"),
+          b"Program\n..Declaration\n....Int\n....Id(" + name + b")\n")
+    nested = b"(" * 1000 + b"7" + b")" * 1000
+    check("deep parentheses", compile_uc(b"int i=" + nested + b";", "-t"),
+          b"Program\n..Declaration\n....Int\n....Id(i)\n....IntLit(7)\n")
+    for ending in (b"\r", b"\n", b"\r\n"):
+        data = b"// ignored" + ending + b"\t/**/ @ 'xy'" + ending + b"/*"
+        check("mixed comments and columns", compile_uc(data, "-e1"),
+              b"Line 2, col 7: illegal character (@)\n"
+              b"Line 2, col 9: invalid char constant ('xy')\n"
+              b"Line 3, col 1: unterminated comment\n")
+    # A read-only stdout must surface a write failure even with buffered output.
+    with open(os.devnull, "rb") as sink:
+        for size in (1, 20000):
+            result = subprocess.run([COMPILER, "-l"], stdout=sink, input=b"x " * size, timeout=15)
+            if result.returncode != 1:
+                raise AssertionError(f"output failure ({size} tokens) returned {result.returncode}")
+    print("Buffer, parser stack, newline and output error cases passed")
+
+
+def unit_tests(binary):
+    check("internal helpers", run([binary]), b"")
+    failed = subprocess.run([binary, "oom"], capture_output=True, timeout=10)
+    if failed.returncode != 1 or failed.stdout or not failed.stderr.startswith(b"uccompiler:"):
+        raise AssertionError(f"allocation failure: {failed}")
+    print("Tree links, missing types, memory reuse and allocation failure passed")
 
 
 def execute(name, data, expected, stdin=b"", status=0):
@@ -108,6 +141,8 @@ def runtime():
         (EXAMPLES / "globals.uc", b"2781", b""),
         (EXAMPLES / "numeric.uc", b"AB\t'\"\\\n", b""),
     ]
+    for path in sorted((FIXTURES / "runtime").glob("*.uc")):
+        cases.append((path, path.with_suffix(".out").read_bytes(), b""))
     for path, output, stdin in cases:
         execute(path, path.read_bytes(), output, stdin)
     name = b"very_long_" + b"x" * 4096
@@ -122,6 +157,10 @@ if __name__ == "__main__":
     fixtures("parser", "-t", "-e2")
     fixtures("semantics", "-s", "-e3")
     options()
+    boundaries()
+    type_matrix(compile_uc, check)
+    if len(sys.argv) > 2:
+        unit_tests(sys.argv[2])
     runtime()
     if shutil.which("clang"):
         compare(execute)

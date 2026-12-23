@@ -1,0 +1,12 @@
+Line 2, col 5: Conflicting types (got int(void), expected int)
+Line 4, col 8: Conflicting types (got double, expected double(double))
+Line 5, col 5: Symbol getchar already defined
+Line 6, col 5: Symbol putchar already defined
+Line 7, col 8: Invalid use of void type in declaration
+Line 7, col 25: Conflicting types (got int, expected void)
+Line 8, col 8: Invalid use of void type in declaration
+Line 8, col 36: Unknown symbol missing
+Line 8, col 36: Conflicting types (got undef, expected void)
+Line 9, col 1: Invalid use of void type in declaration
+Line 9, col 9: Invalid use of void type in declaration
+Line 10, col 1: Invalid use of void type in declaration
