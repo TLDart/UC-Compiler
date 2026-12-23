@@ -95,22 +95,26 @@ generated C files and compiler binaries.
 
 ## Coverage compared with `main`
 
-The full suite covers **100% of handwritten C branches** on this branch.
-The original 72 cases cover **83.08%** on `main`. The table also shows both
-compilers with the same 72 cases so you can see what the added tests cover.
+The 72 tests from `main` cover **83.08%** of the handwritten C branches
+implemented on `main`. The same tests cover **59.25%** of the handwritten
+C branches on `codex/uc-compiler`. The full suite raises that to **100%**.
 
-| Metric | `main` · 72 cases | This branch · 72 cases | This branch · full suite | Full suite vs. `main` |
-| --- | ---: | ---: | ---: | ---: |
-| C branches | 83.08% (756/910) | 59.25% (314/530) | 100% (530/530) | +16.92 pp |
-| C lines | 93.67% (1,702/1,817) | 55.57% (434/781) | 100% (781/781) | +6.33 pp |
-| C functions | 99.12% (113/114) | 57.63% (34/59) | 100% (59/59) | +0.88 pp |
-| Lexer rules | 98.11% (52/53) | 100% (50/50) | 100% (50/50) | +1.89 pp |
-| Parser productions | 98.70% (76/77) | 97.10% (67/69) | 100% (69/69) | +1.30 pp |
+| Metric | Code on `main`<br>Tests from `main` | Code on this branch<br>Tests from `main` | Code on this branch<br>Full suite | Gain from added tests | Full suite vs. original compiler |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C branches | 83.08% (756/910) | 59.25% (314/530) | 100% (530/530) | +40.75 pp | +16.92 pp |
+| C lines | 93.67% (1,702/1,817) | 55.57% (434/781) | 100% (781/781) | +44.43 pp | +6.33 pp |
+| C functions | 99.12% (113/114) | 57.63% (34/59) | 100% (59/59) | +42.37 pp | +0.88 pp |
+| Lexer rules | 98.11% (52/53) | 100% (50/50) | 100% (50/50) | 0.00 pp | +1.89 pp |
+| Parser productions | 98.70% (76/77) | 97.10% (67/69) | 100% (69/69) | +2.90 pp | +1.30 pp |
 
-The last column shows percentage points (pp). The original cases use
-`-l`, `-t` or `-s` and stop before code generation. This leaves all 184
-branches in [the LLVM backend](src/llvm.c) untested. The full suite adds
-runtime, diagnostic and unit tests. Run `make coverage` to repeat it.
+**Gain from added tests** compares the two test suites on the same code
+in this branch. The last column compares each compiler with its own suite.
+Both differences use percentage points (pp).
+
+The original compiler stops at semantic analysis. This branch also generates
+LLVM IR. The tests from `main` use `-l`, `-t` or `-s`, so they skip all 184
+branches in [the LLVM backend](src/llvm.c). Run `make coverage` to check
+this branch with the full suite.
 
 <details>
 <summary>Measurement method and scope</summary>
