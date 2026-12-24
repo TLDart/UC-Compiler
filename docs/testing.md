@@ -4,6 +4,33 @@ Run `make test` from the repository root. The test runner compares bytes,
 including tabs, line endings, and trailing spaces. A mismatch shows the
 command or case and a diff. The compiler tests run without network access.
 
+## Linux CI
+
+The [GitHub Actions workflow](../.github/workflows/linux.yml) runs on pushes
+and pull requests. Each Ubuntu 24.04 job starts with a fresh checkout. GCC
+and Clang build the compiler independently. Both jobs use LLVM 18 to
+assemble the generated IR, run it with `lli` and compile native programs
+with Clang. Each job also builds and tests the four milestone archives.
+
+To repeat the jobs locally on Ubuntu 24.04, run these commands from the
+repository root. The `-B` option forces a rebuild when switching compilers.
+
+```sh
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends \
+  build-essential flex bison python3 clang-18 llvm-18 libclang-rt-18-dev
+export PATH="/usr/lib/llvm-18/bin:$PATH"
+
+make -B CC=gcc test check-packages
+make -B CC=clang test check-packages sanitize coverage
+```
+
+To inspect coverage, open a [workflow run](https://github.com/TLDart/UC-Compiler/actions?query=branch%3Acodex%2Fuc-compiler)
+and download `linux-coverage` under **Artifacts**. Extract the archive and
+open `html/index.html`. The archive also contains `all-files.txt` for totals
+including generated code. The Clang job saves the report for 14 days when
+available, even if a coverage threshold fails.
+
 ## Measure coverage locally
 
 Run `make coverage` with matching versions of Clang, `llvm-profdata` and

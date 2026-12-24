@@ -1,0 +1,67 @@
+name: Linux CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Ubuntu 24.04 / ${{ matrix.cc }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential flex bison python3 clang-18 llvm-18 libclang-rt-18-dev
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+
+      - name: Check compiler and LLVM tools
+        run: |
+          "$CC" --version
+          for tool in flex bison clang llvm-as lli llvm-cov llvm-profdata; do
+            "$tool" --version
+          done
+
+      - name: Test compiler and generated programs
+        run: make test
+
+      - name: Build and test all four milestone archives
+        run: make check-packages
+
+      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer
+        if: matrix.cc == 'clang'
+        run: make sanitize
+
+      - name: Check C coverage, lexer rules and parser productions
+        if: matrix.cc == 'clang'
+        run: make coverage
+
+      - name: Save coverage report
+        if: "!cancelled() && matrix.cc == 'clang' && hashFiles('build/coverage/html/index.html') != ''"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-coverage
+          path: |
+            build/coverage/html/
+            build/coverage/all-files.txt
+          retention-days: 14
+          if-no-files-found: error

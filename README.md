@@ -83,6 +83,11 @@ file in a script, test whether `-e3` produces any output.
 
 ## Test and package
 
+[Linux CI](https://github.com/TLDart/UC-Compiler/actions?query=branch%3Acodex%2Fuc-compiler)
+builds and tests the compiler and all four archives with GCC and Clang on
+Ubuntu 24.04. The Clang job also runs the sanitizers and coverage checks.
+See [Linux setup and coverage downloads](docs/testing.md#linux-ci).
+
 ```sh
 make test
 make coverage
